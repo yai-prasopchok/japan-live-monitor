@@ -55,6 +55,8 @@ function load(sheet, pages = {}, youtube) {
       newTrigger: fn => ({ timeBased: () => ({ everyDays: d => ({ atHour: h => ({ create: () => triggers.push({ fn, d, h }) }) }) }) }),
     },
     Utilities: { sleep: ms => { ctx.__slept += ms; } },
+    console: { log: m => ctx.__logs.push(m), error: m => ctx.__logs.push('ERROR ' + m) },
+    __logs: [],
     __fetches: 0, __slept: 0,
   };
   if (youtube) ctx.YouTube = youtube;
@@ -196,6 +198,26 @@ t('onOpen menu points at real functions', () => {
   ctx.onOpen();
   assert.ok(ctx.__menu.length >= 4);
   ctx.__menu.forEach(fn => assert.equal(typeof ctx[fn], 'function', fn));
+});
+
+t('diagnose logs the service state and one real API result', () => {
+  const ok = load(new Sheet(oldRows), {}, { Videos: { list: (p, o) => ({ items: [{ id: o.id, snippet: { liveBroadcastContent: 'live' }, status: { privacyStatus: 'public', embeddable: true } }] }) } });
+  ok.diagnose();
+  assert.ok(ok.__logs.some(l => /service: added/.test(l)));
+  assert.ok(ok.__logs.some(l => /API ok, items: 1, status: live/.test(l)), ok.__logs.join(' | '));
+  const bad = load(new Sheet(oldRows), {}, { Videos: { list: () => { throw new Error('accessNotConfigured'); } } });
+  bad.diagnose();
+  assert.ok(bad.__logs.some(l => /^ERROR API call failed: .*accessNotConfigured/.test(l)));
+  const none = load(new Sheet(oldRows));
+  none.diagnose();
+  assert.ok(none.__logs.some(l => /service: NOT added/.test(l)));
+});
+
+t('checkAll always logs which method it used and the result', () => {
+  const ctx = load(new Sheet(oldRows), {}, { Videos: { list: () => { throw new Error('boom'); } } });
+  ctx.checkAll();
+  assert.ok(ctx.__logs.some(l => /via YouTube Data API/.test(l)));
+  assert.ok(ctx.__logs.some(l => /^checkAll result: .*last API error: boom/.test(l)), ctx.__logs.join(' | '));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

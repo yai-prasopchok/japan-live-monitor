@@ -145,7 +145,9 @@ function checkAll() {
   });
 
   var ids = targets.map(function (t) { return t.id; });
-  var result = typeof YouTube !== 'undefined' ? checkWithApi_(ids) : checkWithPages_(ids);
+  var useApi = typeof YouTube !== 'undefined';
+  console.log('checkAll: ' + ids.length + ' cameras via ' + (useApi ? 'YouTube Data API' : 'watch pages (YouTube service not added)'));
+  var result = useApi ? checkWithApi_(ids) : checkWithPages_(ids);
   targets.forEach(function (t) { codes[t.i] = result[t.id] || 'unknown'; });
 
   if (!data.rows.length) return toast_('ยังไม่มีกล้องใน Sheet');
@@ -162,6 +164,7 @@ function checkAll() {
   var text = Object.keys(summary).map(function (c) { return STATUS[c].label + ' ' + summary[c]; }).join(' · ');
   if (summary.unknown && typeof YouTube === 'undefined') text += ' — เปิด Services → YouTube Data API v3 เพื่อผลที่แม่นกว่า';
   if (lastCheckError_) text += ' — YouTube API error: ' + lastCheckError_.slice(0, 200);
+  console.log('checkAll result: ' + JSON.stringify(summary) + (lastCheckError_ ? ' — last API error: ' + lastCheckError_ : ''));
   toast_('ตรวจเสร็จ: ' + text);
   return summary;
 }
@@ -177,6 +180,26 @@ function removeDailyCheck(silent) {
     if (t.getHandlerFunction() === 'checkAll') ScriptApp.deleteTrigger(t);
   });
   if (silent !== true) toast_('ปิดการตรวจอัตโนมัติแล้ว');
+}
+
+/** เลือกฟังก์ชันนี้ในหน้า Apps Script แล้วกด "เรียกใช้" — ดูผลในบันทึกการดำเนินการ */
+function diagnose() {
+  console.log('Code.gs version: 2026-12-18b');
+  console.log('YouTube advanced service: ' + (typeof YouTube === 'undefined' ? 'NOT added' : 'added'));
+  var data = readSheet_(getSheet_());
+  console.log('columns: ' + JSON.stringify(data.col) + ', rows: ' + data.rows.length);
+  var id = '';
+  for (var i = 0; i < data.rows.length && !id; i++) id = extractVideoId(data.rows[i][data.col.id]);
+  console.log('first video id: ' + (id || '(none)'));
+  if (!id || typeof YouTube === 'undefined') return;
+  try {
+    var res = YouTube.Videos.list('snippet,status,liveStreamingDetails', { id: id });
+    var v = (res.items || [])[0];
+    console.log('API ok, items: ' + (res.items || []).length + (v ? ', status: ' + statusFromApi(v) +
+      ', liveBroadcastContent: ' + (v.snippet || {}).liveBroadcastContent + ', privacy: ' + (v.status || {}).privacyStatus : ''));
+  } catch (e) {
+    console.error('API call failed: ' + (e && e.stack || e));
+  }
 }
 
 // ── Helpers (exported for tests) ─────────────────────────
