@@ -705,30 +705,21 @@ function renderView() {
   render();
 }
 
-// ── 1. Pause iframe เมื่อพ้น viewport ──
-const pauseObserver = new IntersectionObserver((entries) => {
+// ── 1. โหลด iframe เมื่อเข้าใกล้จอ และหยุดเมื่อพ้นจอ ──
+// ใช้ observer ตัวเดียวและระยะเดียว ไม่งั้นการ์ดที่อยู่ระหว่างสองระยะจะค้างเป็นภาพนิ่ง
+const cardObserver = new IntersectionObserver((entries) => {
   entries.forEach(entry => {
     const card = entry.target;
-    if (!card.classList.contains('loaded')) return;
     const iframe = card.querySelector('iframe');
     if (!iframe) return;
-    if (!entry.isIntersecting) {
-      card.dataset.savedSrc = iframe.src;
+    const loaded = card.classList.contains('loaded');
+    if (entry.isIntersecting && !loaded) {
+      iframe.src = card.dataset.src;
+      card.classList.add('loaded');
+    } else if (!entry.isIntersecting && loaded) {
       iframe.src = '';
       card.classList.remove('loaded');
     }
-  });
-}, { rootMargin: '100px' });
-
-const loadObserver = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (!entry.isIntersecting) return;
-    const card = entry.target;
-    if (card.classList.contains('loaded')) return;
-    const iframe = card.querySelector('iframe');
-    if (!iframe) return;
-    iframe.src = card.dataset.savedSrc || card.dataset.src;
-    card.classList.add('loaded');
   });
 }, { rootMargin: '200px' });
 
@@ -736,6 +727,7 @@ function thumbUrl(id) { return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; }
 
 function render() {
   const main = document.getElementById('main');
+  cardObserver.disconnect();
   main.innerHTML = '';
   const filtered = getFilteredCameras();
   const countEl = document.getElementById('search-count');
@@ -789,7 +781,6 @@ function makeCard(cam) {
   const card = document.createElement('div');
   card.className = 'cam-card';
   card.dataset.src = src(cam.id);
-  card.dataset.savedSrc = src(cam.id);
   card.innerHTML = `
     <img class="cam-thumb" src="${thumbUrl(cam.id)}" alt="${esc(cam.title)}" loading="lazy" decoding="async">
     <div class="cam-fallback"><div class="cam-fallback-label">${esc(cam.title)}<br><span style="font-size:10px;color:var(--muted)">ไม่สามารถโหลดภาพได้</span></div></div>
@@ -806,8 +797,7 @@ function makeCard(cam) {
   thumb.addEventListener('error', () => { thumb.style.display = 'none'; fallback.classList.add('show'); });
   card.querySelector('.cam-act').addEventListener('click', e => { e.stopPropagation(); openLB(cam); });
   card.addEventListener('click', () => openLB(cam));
-  loadObserver.observe(card);
-  pauseObserver.observe(card);
+  cardObserver.observe(card);
   return card;
 }
 
@@ -984,16 +974,18 @@ document.getElementById('btn-map').addEventListener('click', () => {
 });
 
 // ── 9. Search ──
-document.getElementById('search-input').addEventListener('input', e => {
-  searchQuery = e.target.value.trim();
-  document.getElementById('mob-search').value = searchQuery;
-  renderView();
-});
-document.getElementById('mob-search').addEventListener('input', e => {
-  searchQuery = e.target.value.trim();
-  document.getElementById('search-input').value = searchQuery;
-  renderView();
-});
+// หน่วง 200ms ไม่ให้สร้าง iframe ใหม่ทั้งหน้าทุกครั้งที่พิมพ์
+let searchTimer;
+function onSearchInput(value, otherId) {
+  document.getElementById(otherId).value = value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchQuery = value.trim();
+    renderView();
+  }, 200);
+}
+document.getElementById('search-input').addEventListener('input', e => onSearchInput(e.target.value, 'mob-search'));
+document.getElementById('mob-search').addEventListener('input', e => onSearchInput(e.target.value, 'search-input'));
 
 // ── 9. Sort ──
 document.getElementById('sort-select').addEventListener('change', e => {
