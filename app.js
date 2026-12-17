@@ -206,29 +206,71 @@ function parseCameras(list) {
 }
 
 // ── Load ──
+// แสดงรายการล่าสุดที่เก็บไว้ในเครื่องทันที แล้วค่อยอัปเดตจาก Sheet
+const CACHE_KEY = 'japan_live_cameras';
+let currentRaw = null;
+
+function readCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    return c && Array.isArray(c.cameras) ? c : null;
+  } catch(e) { return null; }
+}
+function writeCache(raw) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), cameras: raw })); } catch(e) {}
+}
+const hhmm = d => { const p = n => String(n).padStart(2,'0'); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+function applyCameras(raw) {
+  const parsed = parseCameras(raw);
+  if (!parsed.cameras.length) return false;
+  cameras = parsed.cameras;
+  hiddenInfo = parsed;
+  currentRaw = JSON.stringify(raw);
+  showMain();
+  buildFilters();
+  renderView();
+  return true;
+}
+function okBadge(prefix) {
+  setBadge('ok', `${prefix} · ${cameras.length} กล้อง${hiddenInfo.dead ? ` · ซ่อน ${hiddenInfo.dead} ที่ดูไม่ได้` : ''}`);
+}
+
 async function loadFromSheet() {
-  showSkeleton();
-  setBadge('loading', 'กำลังโหลด...');
+  if (!cameras.length) {
+    const cached = readCache();
+    if (cached && applyCameras(cached.cameras)) {
+      lastUpdated = hhmm(new Date(cached.at));
+      fetchWeather();
+    } else {
+      showSkeleton();
+    }
+  }
+  setBadge('loading', cameras.length ? 'กำลังอัปเดต...' : 'กำลังโหลด...');
   try {
     const res = await fetchWithTimeout(SCRIPT_URL);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data.cameras || !Array.isArray(data.cameras)) throw new Error('รูปแบบข้อมูลไม่ถูกต้อง');
-    const parsed = parseCameras(data.cameras);
-    cameras = parsed.cameras;
-    hiddenInfo = parsed;
-    if (!cameras.length) throw new Error('ไม่พบข้อมูลกล้องใน Sheet');
-    const now = new Date();
-    const p = n => String(n).padStart(2,'0');
-    lastUpdated = `${p(now.getHours())}:${p(now.getMinutes())}`;
-    setBadge('ok', `Sheet · ${cameras.length} กล้อง${hiddenInfo.dead ? ` · ซ่อน ${hiddenInfo.dead} ที่ดูไม่ได้` : ''}`);
+    const firstLoad = !cameras.length;
+    const changed = JSON.stringify(data.cameras) !== currentRaw;
+    if (changed && !applyCameras(data.cameras)) throw new Error('ไม่พบข้อมูลกล้องใน Sheet');
+    writeCache(data.cameras);
+    lastUpdated = hhmm(new Date());
     lastLoadTime = Date.now();
-    showMain();
-    buildFilters();
-    renderView();
-    showToast(`โหลดสำเร็จ ${cameras.length} กล้อง`);
-    fetchWeather();
+    okBadge('Sheet');
+    if (firstLoad) {
+      showToast(`โหลดสำเร็จ ${cameras.length} กล้อง`);
+      fetchWeather();
+    } else if (changed) {
+      showToast(`อัปเดตรายการกล้องแล้ว (${cameras.length} กล้อง)`);
+    }
   } catch(e) {
+    if (cameras.length) {
+      setBadge('err', 'อัปเดตไม่สำเร็จ · ใช้รายการเดิม');
+      showToast(`อัปเดตจาก Sheet ไม่สำเร็จ — ${e.message}`);
+      return;
+    }
     setBadge('err', 'โหลดไม่สำเร็จ');
     showState(`
       <svg class="ico-lg" style="color:var(--accent)"><use href="#ico-warning"/></svg>
