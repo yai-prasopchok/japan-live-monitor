@@ -182,6 +182,29 @@ function renderWeatherBadges() {
   });
 }
 
+// ── แปลงข้อมูลจาก Sheet ──
+// status มาจากเมนู "ตรวจสถานะกล้อง" ใน Sheet (apps-script/Code.gs); Sheet แบบเก่าไม่มีฟิลด์นี้ก็ใช้ได้
+const DEAD_STATUS = new Set(['ended', 'private', 'removed', 'gone', 'no_embed', 'invalid']);
+let hiddenInfo = { dead: 0, hidden: 0 };
+
+function parseCameras(list) {
+  let dead = 0, hidden = 0;
+  const out = [];
+  list.forEach(c => {
+    const id = String(c.id ?? '').trim();
+    if (!VALID_ID.test(id)) return;
+    if (c.hidden === true) { hidden++; return; }
+    const status = typeof c.status === 'string' ? c.status : '';
+    if (DEAD_STATUS.has(status)) { dead++; return; }
+    const city = String(c.city ?? '').trim().toLowerCase();
+    const cam = { id, title: String(c.title ?? '').trim() || 'Live Camera', city: CITIES[city] ? city : 'other', status };
+    const lat = Number(c.lat), lon = Number(c.lon);
+    if (c.lat != null && c.lon != null && Number.isFinite(lat) && Number.isFinite(lon)) { cam.lat = lat; cam.lon = lon; }
+    out.push(cam);
+  });
+  return { cameras: out, dead, hidden };
+}
+
 // ── Load ──
 async function loadFromSheet() {
   showSkeleton();
@@ -191,17 +214,14 @@ async function loadFromSheet() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data.cameras || !Array.isArray(data.cameras)) throw new Error('รูปแบบข้อมูลไม่ถูกต้อง');
-    cameras = data.cameras
-      .map(c => {
-        const city = String(c.city ?? '').trim().toLowerCase();
-        return { id: String(c.id ?? '').trim(), title: String(c.title ?? '').trim() || 'Live Camera', city: CITIES[city] ? city : 'other' };
-      })
-      .filter(c => VALID_ID.test(c.id));
+    const parsed = parseCameras(data.cameras);
+    cameras = parsed.cameras;
+    hiddenInfo = parsed;
     if (!cameras.length) throw new Error('ไม่พบข้อมูลกล้องใน Sheet');
     const now = new Date();
     const p = n => String(n).padStart(2,'0');
     lastUpdated = `${p(now.getHours())}:${p(now.getMinutes())}`;
-    setBadge('ok', `Sheet · ${cameras.length} กล้อง`);
+    setBadge('ok', `Sheet · ${cameras.length} กล้อง${hiddenInfo.dead ? ` · ซ่อน ${hiddenInfo.dead} ที่ดูไม่ได้` : ''}`);
     lastLoadTime = Date.now();
     showMain();
     buildFilters();
@@ -319,7 +339,7 @@ function makeCard(cam) {
     <div class="thumb-play"><svg class="ico" style="width:18px;height:18px;color:#fff"><use href="#ico-play"/></svg></div>
     <div class="cam-overlay"></div>
     <div class="cam-bar">
-      <span class="cam-label">${esc(cam.title)}</span>
+      <span class="cam-label">${esc(cam.title)}${cam.status === 'not_live' ? '<span class="cam-tag">ไม่ได้ไลฟ์</span>' : ''}</span>
       <div class="cam-btns"><button class="cam-act" title="ขยาย"><svg class="ico"><use href="#ico-expand"/></svg></button></div>
     </div>`;
   const thumb = card.querySelector('.cam-thumb');
@@ -365,64 +385,45 @@ async function renderMap() {
   }
   document.getElementById('map-canvas').innerHTML = '';
 
-  const uniqueCities = [...new Set(filtered.map(c => c.city))];
-  const bounds = uniqueCities.map(k => CITIES[k] || CITIES.other);
-  const mlat = bounds.reduce((s,c) => s + c.lat, 0) / bounds.length;
-  const mlon = bounds.reduce((s,c) => s + c.lon, 0) / bounds.length;
-  const zoom = uniqueCities.length <= 1 ? 12 : uniqueCities.length <= 3 ? 8 : 6;
-
-  leafletMap = L.map('map-canvas', { zoomControl: true }).setView([mlat, mlon], zoom);
-
+  leafletMap = L.map('map-canvas', { zoomControl: true });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap',
     maxZoom: 18,
   }).addTo(leafletMap);
 
-  // จัดกลุ่มกล้องตามเมือง — marker ต่อเมือง 1 อัน แสดงรายการกล้องใน popup
-  const grouped = {};
-  Object.keys(CITIES).forEach(k => grouped[k] = []);
-  filtered.forEach(c => (grouped[c.city] || grouped['other']).push(c));
+  // popup เรียกกล้องผ่าน index ใน mapCams
+  const mapCams = [];
+  window._mapOpenCam = idx => { if (mapCams[idx]) openLB(mapCams[idx]); };
+  const camButton = (cam, label = cam.title) => { mapCams.push(cam); return `<button onclick="window._mapOpenCam(${mapCams.length - 1})">${esc(label)}</button>`; };
+  const dotIcon = (color, size) => L.divIcon({
+    className: '',
+    html: `<div style="width:${size}px;height:${size}px;background:${color};border-radius:50%;border:2px solid rgba(255,255,255,0.6);box-shadow:0 0 6px ${color}88;"></div>`,
+    iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2 - 3],
+  });
+  const points = [];
 
-  Object.entries(CITIES).forEach(([key, city]) => {
-    const cams = grouped[key];
-    if (!cams.length || key === 'other') return;
-
-    const icon = L.divIcon({
-      className: '',
-      html: `<div style="width:14px;height:14px;background:${city.color};border-radius:50%;border:2px solid rgba(255,255,255,0.6);box-shadow:0 0 6px ${city.color}88;"></div>`,
-      iconSize: [14, 14],
-      iconAnchor: [7, 7],
-      popupAnchor: [0, -10],
-    });
-
-    const camLinks = cams.map((cam, i) =>
-      `<button onclick="window._mapOpenCam(${i}, '${key}')">${esc(cam.title)}</button>`
-    ).join('');
-
-    const marker = L.marker([city.lat, city.lon], { icon }).addTo(leafletMap);
-    marker.bindPopup(`<strong>${city.th} · ${cams.length} กล้อง</strong>${camLinks}`);
+  // กล้องที่มี lat/lon ใน Sheet → หมุดตำแหน่งจริง
+  filtered.filter(c => c.lat != null).forEach(cam => {
+    const city = CITIES[cam.city] || CITIES.other;
+    L.marker([cam.lat, cam.lon], { icon: dotIcon(city.color, 12) }).addTo(leafletMap)
+      .bindPopup(`<strong>${esc(cam.title)}</strong>${city.th}${camButton(cam, 'ดูกล้อง')}`);
+    points.push([cam.lat, cam.lon]);
   });
 
-  // other — marker แยกต่างหากได้ถ้ามีข้อมูล lat/lon
-  const otherCams = grouped['other'];
-  if (otherCams.length) {
-    const icon = L.divIcon({
-      className: '',
-      html: `<div style="width:10px;height:10px;background:#607080;border-radius:50%;border:2px solid rgba(255,255,255,0.4);"></div>`,
-      iconSize: [10, 10], iconAnchor: [5, 5], popupAnchor: [0, -8],
-    });
-    const camLinks = otherCams.map((cam, i) =>
-      `<button onclick="window._mapOpenCam(${i}, 'other')">${esc(cam.title)}</button>`
-    ).join('');
-    L.marker([36.2048, 138.2529], { icon }).addTo(leafletMap)
-      .bindPopup(`<strong>อื่นๆ · ${otherCams.length} กล้อง</strong>${camLinks}`);
-  }
+  // กล้องที่ไม่มีพิกัด → หมุดกลางเมือง หนึ่งหมุดต่อเมือง
+  const grouped = {};
+  Object.keys(CITIES).forEach(k => grouped[k] = []);
+  filtered.forEach(c => (grouped[c.city] || grouped.other).push(c));
+  Object.entries(CITIES).forEach(([key, city]) => {
+    const cams = grouped[key].filter(c => c.lat == null);
+    if (!cams.length) return;
+    L.marker([city.lat, city.lon], { icon: dotIcon(city.color, key === 'other' ? 10 : 14) }).addTo(leafletMap)
+      .bindPopup(`<strong>${city.th} · ${cams.length} กล้อง</strong>${cams.map(c => camButton(c)).join('')}`);
+    points.push([city.lat, city.lon]);
+  });
 
-  // ฟังก์ชัน callback จาก popup
-  window._mapOpenCam = (idx, cityKey) => {
-    const cams = grouped[cityKey];
-    if (cams && cams[idx]) openLB(cams[idx]);
-  };
+  if (points.length > 1) leafletMap.fitBounds(points, { padding: [40, 40], maxZoom: 13 });
+  else leafletMap.setView(points[0] || [CITIES.other.lat, CITIES.other.lon], points.length ? 12 : 5);
 
   // รายการด้านล่างแผนที่
   const list = document.getElementById('map-list');
