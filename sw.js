@@ -1,8 +1,10 @@
-const VERSION = '2';
+const VERSION = '3';
 const CACHE = `japan-live-v${VERSION}`;
 const STATIC = [
   './',
   './index.html',
+  './style.css',
+  './app.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -48,11 +50,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (PASSTHROUGH.some(h => url.hostname.includes(h))) return;
 
-  // Page itself: network first, so a new deploy shows up on the next visit.
-  // Fall back to the cached copy only when offline.
-  const isPage = e.request.mode === 'navigate' ||
-    (url.origin === self.location.origin && url.pathname.endsWith('.html'));
-  if (isPage) {
+  // Our own files (page, CSS, JS, icons): network first, so a new deploy shows
+  // up on the next visit. Fall back to the cached copy only when offline.
+  if (e.request.mode === 'navigate' || url.origin === self.location.origin) {
     e.respondWith(
       fetch(e.request)
         .then(res => putInCache(e.request, res))
@@ -61,7 +61,7 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Icons, manifest, Leaflet, font files: cache first.
+  // Third-party static files (Leaflet, font files): cache first.
   e.respondWith(
     caches.match(e.request).then(cached => cached || fetch(e.request).then(res => putInCache(e.request, res)))
   );
