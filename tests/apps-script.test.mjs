@@ -162,7 +162,7 @@ t('checkAll via YouTube Data API maps every status, in batches of 50', () => {
     null,
   ];
   const calls = [];
-  const yt = { Videos: { list: (part, opt) => { calls.push(opt.id.split(',').length); assert.equal(part, 'snippet,status,liveStreamingDetails'); return { items: opt.id.split(',').map(id => { const k = kinds[ids.indexOf(id) % 6]; return k && { id, ...k }; }).filter(Boolean) }; } } };
+  const yt = { Videos: { list: (part, opt) => { calls.push(opt.id.split(',').length); assert.equal(part, 'snippet,status,liveStreamingDetails'); assert.deepEqual(Object.keys(opt), ['id'], 'only id is needed; maxResults is ignored with id'); return { items: opt.id.split(',').map(id => { const k = kinds[ids.indexOf(id) % 6]; return k && { id, ...k }; }).filter(Boolean) }; } } };
   const ctx = load(new Sheet([['id', 'title', 'city'], ...ids.map(id => [id, id, 'tokyo'])]), {}, yt);
   ctx.checkAll();
   assert.deepEqual(calls, [50, 10]);
@@ -171,9 +171,10 @@ t('checkAll via YouTube Data API maps every status, in batches of 50', () => {
 });
 
 t('API errors give unknown, never dead', () => {
-  const ctx = load(new Sheet(oldRows), {}, { Videos: { list: () => { throw new Error('quota'); } } });
+  const ctx = load(new Sheet(oldRows), {}, { Videos: { list: () => { throw new Error('quotaExceeded'); } } });
   ctx.checkAll();
   assert.ok(out(ctx).every(c => c.status === 'unknown'));
+  assert.match(ctx.__toasts.at(-1), /YouTube API error: quotaExceeded/, 'the error reason is shown');
 });
 
 t('hide checkbox and lat/lon flow through doGet; header aliases work', () => {

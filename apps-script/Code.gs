@@ -161,6 +161,7 @@ function checkAll() {
   codes.forEach(function (c, i) { if (!blank[i]) summary[c] = (summary[c] || 0) + 1; });
   var text = Object.keys(summary).map(function (c) { return STATUS[c].label + ' ' + summary[c]; }).join(' · ');
   if (summary.unknown && typeof YouTube === 'undefined') text += ' — เปิด Services → YouTube Data API v3 เพื่อผลที่แม่นกว่า';
+  if (lastCheckError_) text += ' — YouTube API error: ' + lastCheckError_.slice(0, 200);
   toast_('ตรวจเสร็จ: ' + text);
   return summary;
 }
@@ -188,16 +189,21 @@ function extractVideoId(value) {
   return m ? m[1] : '';
 }
 
+var lastCheckError_ = '';
+
 /** ตรวจผ่าน YouTube Data API v3 (Advanced Service) — คืน { id: code } */
 function checkWithApi_(ids) {
   var out = {};
   for (var b = 0; b < ids.length; b += API_BATCH) {
     var chunk = ids.slice(b, b + API_BATCH);
     try {
-      var res = YouTube.Videos.list('snippet,status,liveStreamingDetails', { id: chunk.join(','), maxResults: API_BATCH });
+      // ส่งแค่ id: maxResults ถูกเมินเมื่อใช้คู่กับ id (ตามเอกสาร videos.list)
+      var res = YouTube.Videos.list('snippet,status,liveStreamingDetails', { id: chunk.join(',') });
       chunk.forEach(function (id) { out[id] = 'gone'; }); // ไม่อยู่ในผลลัพธ์ = ถูกลบหรือเป็นส่วนตัว
       (res.items || []).forEach(function (v) { out[v.id] = statusFromApi(v); });
     } catch (e) {
+      lastCheckError_ = String(e && e.message || e);
+      console.error('YouTube.Videos.list failed: ' + lastCheckError_);
       chunk.forEach(function (id) { out[id] = 'unknown'; });
     }
   }
