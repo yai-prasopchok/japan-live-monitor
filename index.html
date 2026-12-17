@@ -469,6 +469,9 @@ body { background: var(--bg); color: var(--text); font-family: 'Sarabun', sans-s
 <script>
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw2M3MLnls1zD9pJSSgQ-7WLQaoaseAtuoLMNZyhAPs3fGU-URLidgM7nMPkJIaqBI0UA/exec';
 const PREF_KEY = 'japan_live_prefs';
+const VALID_ID = /^[\w-]{11}$/;
+const ESC = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
 
 const CITIES = {
   tokyo:    { th: 'โตเกียว',  en: 'TOKYO',    color: '#ff3b4e', lat: 35.6762, lon: 139.6503 },
@@ -658,8 +661,11 @@ async function loadFromSheet() {
     const data = await res.json();
     if (!data.cameras || !Array.isArray(data.cameras)) throw new Error('รูปแบบข้อมูลไม่ถูกต้อง');
     cameras = data.cameras
-      .filter(c => c.id && c.id.trim())
-      .map(c => ({ ...c, id: c.id.trim(), city: CITIES[c.city?.trim().toLowerCase()] ? c.city.trim().toLowerCase() : 'other' }));
+      .map(c => {
+        const city = String(c.city ?? '').trim().toLowerCase();
+        return { id: String(c.id ?? '').trim(), title: String(c.title ?? '').trim() || 'Live Camera', city: CITIES[city] ? city : 'other' };
+      })
+      .filter(c => VALID_ID.test(c.id));
     if (!cameras.length) throw new Error('ไม่พบข้อมูลกล้องใน Sheet');
     const now = new Date();
     const p = n => String(n).padStart(2,'0');
@@ -676,7 +682,7 @@ async function loadFromSheet() {
     showState(`
       <svg class="ico-lg" style="color:var(--accent)"><use href="#ico-warning"/></svg>
       <div class="state-title">ดึงข้อมูลไม่สำเร็จ</div>
-      <div class="state-sub">${e.message}<br><br>ตรวจสอบว่า Deploy ถูกต้องและ Who has access เป็น <strong>Anyone</strong></div>
+      <div class="state-sub">${esc(e.message)}<br><br>ตรวจสอบว่า Deploy ถูกต้องและ Who has access เป็น <strong>Anyone</strong></div>
       <button class="retry-btn" onclick="loadFromSheet()">ลองใหม่</button>`);
   }
 }
@@ -741,7 +747,7 @@ function render() {
   }
 
   if (filtered.length === 0) {
-    main.innerHTML = `<div class="no-results">ไม่พบกล้องที่ตรงกับ "${searchQuery}"</div>`;
+    main.innerHTML = `<div class="no-results">ไม่พบกล้องที่ตรงกับ "${esc(searchQuery)}"</div>`;
     return;
   }
 
@@ -785,13 +791,13 @@ function makeCard(cam) {
   card.dataset.src = src(cam.id);
   card.dataset.savedSrc = src(cam.id);
   card.innerHTML = `
-    <img class="cam-thumb" src="${thumbUrl(cam.id)}" alt="${cam.title}" loading="lazy" decoding="async">
-    <div class="cam-fallback"><div class="cam-fallback-label">${cam.title}<br><span style="font-size:10px;color:var(--muted)">ไม่สามารถโหลดภาพได้</span></div></div>
+    <img class="cam-thumb" src="${thumbUrl(cam.id)}" alt="${esc(cam.title)}" loading="lazy" decoding="async">
+    <div class="cam-fallback"><div class="cam-fallback-label">${esc(cam.title)}<br><span style="font-size:10px;color:var(--muted)">ไม่สามารถโหลดภาพได้</span></div></div>
     <iframe src="" allow="autoplay" allowfullscreen></iframe>
     <div class="thumb-play"><svg class="ico" style="width:18px;height:18px;color:#fff"><use href="#ico-play"/></svg></div>
     <div class="cam-overlay"></div>
     <div class="cam-bar">
-      <span class="cam-label">${cam.title}</span>
+      <span class="cam-label">${esc(cam.title)}</span>
       <div class="cam-btns"><button class="cam-act" title="ขยาย"><svg class="ico"><use href="#ico-expand"/></svg></button></div>
     </div>`;
   const thumb = card.querySelector('.cam-thumb');
@@ -869,7 +875,7 @@ async function renderMap() {
     });
 
     const camLinks = cams.map((cam, i) =>
-      `<button onclick="window._mapOpenCam(${i}, '${key}')">${cam.title}</button>`
+      `<button onclick="window._mapOpenCam(${i}, '${key}')">${esc(cam.title)}</button>`
     ).join('');
 
     const marker = L.marker([city.lat, city.lon], { icon }).addTo(leafletMap);
@@ -885,7 +891,7 @@ async function renderMap() {
       iconSize: [10, 10], iconAnchor: [5, 5], popupAnchor: [0, -8],
     });
     const camLinks = otherCams.map((cam, i) =>
-      `<button onclick="window._mapOpenCam(${i}, 'other')">${cam.title}</button>`
+      `<button onclick="window._mapOpenCam(${i}, 'other')">${esc(cam.title)}</button>`
     ).join('');
     L.marker([36.2048, 138.2529], { icon }).addTo(leafletMap)
       .bindPopup(`<strong>อื่นๆ · ${otherCams.length} กล้อง</strong>${camLinks}`);
@@ -906,7 +912,7 @@ async function renderMap() {
     cams.forEach(cam => {
       const item = document.createElement('div');
       item.className = 'map-item';
-      item.innerHTML = `<div><span class="map-item-city" style="background:${city.color}"></span><span class="map-item-title">${cam.title}</span></div><div class="map-item-loc">${city.th}</div>`;
+      item.innerHTML = `<div><span class="map-item-city" style="background:${city.color}"></span><span class="map-item-title">${esc(cam.title)}</span></div><div class="map-item-loc">${city.th}</div>`;
       item.addEventListener('click', () => openLB(cam));
       list.appendChild(item);
     });
