@@ -62,12 +62,14 @@ let currentSort = 'default';
 let searchQuery = '';
 let currentView = 'grid';
 let lastUpdated = null;
+let favorites = new Set();
 
 // ── 4. โหลด/บันทึก user preferences ──
 function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-    if (p.city && (p.city === 'all' || CITIES[p.city])) currentCity = p.city;
+    if (p.city && (p.city === 'all' || p.city === 'fav' || CITIES[p.city])) currentCity = p.city;
+    if (Array.isArray(p.favs)) favorites = new Set(p.favs.filter(id => VALID_ID.test(id)));
     if ([2,3,4].includes(p.cols)) currentCols = p.cols;
     if (['default','az','za'].includes(p.sort)) currentSort = p.sort;
     document.getElementById('sort-select').value = currentSort;
@@ -77,7 +79,7 @@ function loadPrefs() {
 }
 
 function savePrefs() {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify({ city: currentCity, cols: currentCols, sort: currentSort })); } catch(e) {}
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ city: currentCity, cols: currentCols, sort: currentSort, favs: [...favorites] })); } catch(e) {}
 }
 
 // ── Header offset ──
@@ -267,6 +269,7 @@ async function loadFromSheet() {
     if (cached && applyCameras(cached.cameras)) {
       lastUpdated = hhmm(new Date(cached.at));
       fetchWeather();
+      handleDeepLink(false);
     } else {
       showSkeleton();
     }
@@ -290,9 +293,11 @@ async function loadFromSheet() {
     } else if (changed) {
       showToast(`อัปเดตรายการกล้องแล้ว (${cameras.length} กล้อง)`);
     }
+    handleDeepLink(true); // หลัง toast ด้านบน เพื่อไม่ให้ข้อความ "ไม่พบกล้อง" ถูกทับ
   } catch(e) {
     if (cameras.length) {
       setBadge('err', 'อัปเดตไม่สำเร็จ · ใช้รายการเดิม');
+      handleDeepLink(true);
       showToast(`อัปเดตจาก Sheet ไม่สำเร็จ — ${e.message}`);
       return;
     }
@@ -308,7 +313,8 @@ async function loadFromSheet() {
 // ── 9. Sort + Search filter ──
 function getFilteredCameras() {
   let list = [...cameras];
-  if (currentCity !== 'all') list = list.filter(c => c.city === currentCity);
+  if (currentCity === 'fav') list = list.filter(c => favorites.has(c.id));
+  else if (currentCity !== 'all') list = list.filter(c => c.city === currentCity);
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
     list = list.filter(c => c.title.toLowerCase().includes(q) || (CITIES[c.city]?.th || '').includes(q) || (CITIES[c.city]?.en || '').toLowerCase().includes(q));
@@ -407,13 +413,19 @@ function makeCard(cam) {
     <div class="cam-overlay"></div>
     <div class="cam-bar">
       <span class="cam-label">${esc(cam.title)}${cam.status === 'not_live' ? '<span class="cam-tag">ไม่ได้ไลฟ์</span>' : ''}</span>
-      <div class="cam-btns"><button class="cam-act" title="ขยาย"><svg class="ico"><use href="#ico-expand"/></svg></button></div>
+      <div class="cam-btns">
+        <button class="cam-act cam-fav" title="กล้องโปรด" aria-label="กล้องโปรด" aria-pressed="false"><svg class="ico"><use href="#ico-star"/></svg></button>
+        <button class="cam-act cam-expand" title="ขยาย" aria-label="ขยาย"><svg class="ico"><use href="#ico-expand"/></svg></button>
+      </div>
     </div>`;
   const thumb = card.querySelector('.cam-thumb');
   const fallback = card.querySelector('.cam-fallback');
   thumb.addEventListener('load', () => thumb.classList.add('visible'));
   thumb.addEventListener('error', () => { thumb.style.display = 'none'; fallback.classList.add('show'); });
-  card.querySelector('.cam-act').addEventListener('click', e => { e.stopPropagation(); openLB(cam); });
+  card.querySelector('.cam-expand').addEventListener('click', e => { e.stopPropagation(); openLB(cam); });
+  const favBtn = card.querySelector('.cam-fav');
+  setFavButton(favBtn, favorites.has(cam.id));
+  favBtn.addEventListener('click', e => { e.stopPropagation(); toggleFavorite(cam, favBtn); });
   card.addEventListener('click', () => openLB(cam));
   cardObserver.observe(card);
   return card;
@@ -535,8 +547,13 @@ function buildFilters() {
     return b;
   };
 
+  // เมืองที่บันทึกไว้ไม่มีกล้องแล้ว (หรือไม่มีกล้องโปรดเหลือ) → กลับไปหน้าทั้งหมด
+  const favCount = cameras.filter(c => favorites.has(c.id)).length;
+  if (currentCity === 'fav' ? !favCount : currentCity !== 'all' && !cameras.some(c => c.city === currentCity)) currentCity = 'all';
+
   const pills = [];
   pills.push(mk('all', 'ทั้งหมด', '#fff', cameras.length, null));
+  if (favCount) pills.push(mk('fav', '★ โปรด', '#f0c040', favCount, '#f0c040'));
   Object.entries(CITIES).forEach(([k,v]) => {
     const n = cameras.filter(c => c.city === k).length;
     if (!n) return;
@@ -601,14 +618,69 @@ document.getElementById('mob-sort').addEventListener('change', e => {
 });
 
 // ── Lightbox ──
+let lbCam = null;
 function openLB(cam) {
+  lbCam = cam;
   document.getElementById('lb-title').textContent = `${cam.title.toUpperCase()} · ${(CITIES[cam.city]||CITIES.other).en}`;
   document.getElementById('lb-iframe').src = src(cam.id);
   document.getElementById('lightbox').classList.add('open');
+  history.replaceState(null, '', `#cam=${cam.id}`);
 }
 function closeLB() {
+  lbCam = null;
   document.getElementById('lightbox').classList.remove('open');
   document.getElementById('lb-iframe').src = '';
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+
+// ── ลิงก์ตรงไปที่กล้อง: #cam=<video id> ──
+let deepLinkDone = false;
+function handleDeepLink(final) {
+  if (deepLinkDone) return;
+  const m = location.hash.match(/^#cam=([\w-]{11})$/);
+  if (!m) { deepLinkDone = true; return; }
+  const cam = cameras.find(c => c.id === m[1]);
+  if (cam) { deepLinkDone = true; openLB(cam); return; }
+  if (final) {
+    deepLinkDone = true;
+    history.replaceState(null, '', location.pathname + location.search);
+    showToast('ไม่พบกล้องจากลิงก์ — อาจถูกซ่อนหรือออฟไลน์แล้ว');
+  }
+}
+window.addEventListener('hashchange', () => { deepLinkDone = false; handleDeepLink(true); });
+
+document.getElementById('lb-share').addEventListener('click', async () => {
+  if (!lbCam) return;
+  const url = `${location.origin}${location.pathname}#cam=${lbCam.id}`;
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      await navigator.share({ title: `${lbCam.title} · Japan Live`, url });
+    } else {
+      await navigator.clipboard.writeText(url);
+      showToast('คัดลอกลิงก์กล้องแล้ว');
+    }
+  } catch(e) {
+    if (e.name !== 'AbortError') showToast(url);
+  }
+});
+
+// ── กล้องโปรด ──
+function setFavButton(btn, on) {
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', String(on));
+  const label = on ? 'เอาออกจากกล้องโปรด' : 'เพิ่มเป็นกล้องโปรด';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+}
+function toggleFavorite(cam, btn) {
+  const on = !favorites.has(cam.id);
+  if (on) favorites.add(cam.id); else favorites.delete(cam.id);
+  setFavButton(btn, on);
+  const inFavView = currentCity === 'fav';
+  buildFilters(); // อาจพากลับไปหน้าทั้งหมดถ้าไม่เหลือกล้องโปรด
+  savePrefs();
+  if (inFavView) renderView();
+  showToast(on ? `เพิ่ม ${cam.title} เป็นกล้องโปรดแล้ว` : `เอา ${cam.title} ออกจากกล้องโปรดแล้ว`);
 }
 document.getElementById('lb-close').addEventListener('click', closeLB);
 document.getElementById('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') closeLB(); });
