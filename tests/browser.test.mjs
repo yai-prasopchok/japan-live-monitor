@@ -107,10 +107,12 @@ await t('map popup buttons open the right camera', async () => {
   await p.waitForSelector('.leaflet-marker-icon');
   const icons = p.locator('.leaflet-marker-icon');
   for (let i = 0; i < await icons.count(); i++) {
+    await p.evaluate(() => leafletMap.closePopup());
     await icons.nth(i).dispatchEvent('click');
-    const btn = p.locator('.leaflet-popup-content button').first();
+    // click the element itself, not screen coordinates: the map pans while the popup opens
+    const btn = await p.locator('.leaflet-popup-content button').first().elementHandle();
     const label = await btn.textContent();
-    await btn.click();
+    await btn.evaluate(el => el.click());
     const title = await p.locator('#lb-title').textContent();
     if (label === 'ดูกล้อง') assert.match(title, /SHIBUYA/);
     else assert.ok(title.startsWith(label.toUpperCase()), `${label} → ${title}`);
