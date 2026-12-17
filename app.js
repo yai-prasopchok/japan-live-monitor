@@ -464,7 +464,8 @@ async function renderMap() {
   }
   document.getElementById('map-canvas').innerHTML = '';
 
-  leafletMap = L.map('map-canvas', { zoomControl: true });
+  // zoomSnap 0.25: ญี่ปุ่นยาวแนวตั้ง ถ้าซูมได้แค่เลขเต็ม แผนที่จะถอยไปไกลจนเห็นจีนทั้งประเทศ
+  leafletMap = L.map('map-canvas', { zoomControl: true, zoomSnap: 0.25 });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap',
     maxZoom: 18,
