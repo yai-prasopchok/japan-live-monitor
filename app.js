@@ -14,31 +14,44 @@ const CITIES = {
   other:    { th: 'อื่นๆ',    en: 'OTHER',    color: '#607080', lat: 36.2048, lon: 138.2529 },
 };
 
-// weather code → { icon: svgId, label }
+// WMO weather code (Open-Meteo) → { icon: svgId, label }
 const WX = {
-  0:  { icon:'wx-sunny',        label:'แจ่มใส' },
-  1:  { icon:'wx-sunny',        label:'แจ่มใส' },
-  2:  { icon:'wx-partly-cloudy',label:'มีเมฆบาง' },
-  3:  { icon:'wx-cloudy',       label:'มืดครึ้ม' },
-  45: { icon:'wx-fog',          label:'หมอก' },
-  48: { icon:'wx-fog',          label:'หมอก' },
-  51: { icon:'wx-drizzle',      label:'ฝนปรอย' },
-  53: { icon:'wx-drizzle',      label:'ฝนปรอย' },
-  55: { icon:'wx-rain',         label:'ฝน' },
-  61: { icon:'wx-rain',         label:'ฝน' },
-  63: { icon:'wx-rain',         label:'ฝนหนัก' },
-  65: { icon:'wx-thunder',      label:'ฝนหนักมาก' },
-  71: { icon:'wx-snow',         label:'หิมะ' },
-  73: { icon:'wx-snow',         label:'หิมะ' },
-  75: { icon:'wx-snow',         label:'หิมะหนัก' },
-  80: { icon:'wx-drizzle',      label:'ฝนฟ้า' },
-  95: { icon:'wx-thunder',      label:'ฟ้าคะนอง' },
-  99: { icon:'wx-thunder',      label:'ฝนฟ้าคะนอง' },
+  0:  { icon:'wx-sunny',         label:'แจ่มใส' },
+  1:  { icon:'wx-sunny',         label:'ค่อนข้างแจ่มใส' },
+  2:  { icon:'wx-partly-cloudy', label:'มีเมฆบางส่วน' },
+  3:  { icon:'wx-cloudy',        label:'เมฆมาก' },
+  45: { icon:'wx-fog',           label:'หมอก' },
+  48: { icon:'wx-fog',           label:'หมอกน้ำค้างแข็ง' },
+  51: { icon:'wx-drizzle',       label:'ฝนปรอยเล็กน้อย' },
+  53: { icon:'wx-drizzle',       label:'ฝนปรอย' },
+  55: { icon:'wx-drizzle',       label:'ฝนปรอยหนาแน่น' },
+  56: { icon:'wx-drizzle',       label:'ฝนปรอยเยือกแข็ง' },
+  57: { icon:'wx-drizzle',       label:'ฝนปรอยเยือกแข็ง' },
+  61: { icon:'wx-rain',          label:'ฝนเล็กน้อย' },
+  63: { icon:'wx-rain',          label:'ฝนปานกลาง' },
+  65: { icon:'wx-rain',          label:'ฝนหนัก' },
+  66: { icon:'wx-rain',          label:'ฝนเยือกแข็ง' },
+  67: { icon:'wx-rain',          label:'ฝนเยือกแข็งหนัก' },
+  71: { icon:'wx-snow',          label:'หิมะเล็กน้อย' },
+  73: { icon:'wx-snow',          label:'หิมะ' },
+  75: { icon:'wx-snow',          label:'หิมะหนัก' },
+  77: { icon:'wx-snow',          label:'เกล็ดหิมะ' },
+  80: { icon:'wx-rain',          label:'ฝนตกเป็นช่วง' },
+  81: { icon:'wx-rain',          label:'ฝนตกเป็นช่วง' },
+  82: { icon:'wx-rain',          label:'ฝนตกหนักเป็นช่วง' },
+  85: { icon:'wx-snow',          label:'หิมะตกเป็นช่วง' },
+  86: { icon:'wx-snow',          label:'หิมะตกหนักเป็นช่วง' },
+  95: { icon:'wx-thunder',       label:'พายุฝนฟ้าคะนอง' },
+  96: { icon:'wx-thunder',       label:'ฟ้าคะนอง มีลูกเห็บ' },
+  99: { icon:'wx-thunder',       label:'ฟ้าคะนอง ลูกเห็บหนัก' },
 };
+const WEATHER_REFRESH_MS = 30 * 60 * 1000;
 
-function wxHtml(code, temp) {
-  const w = WX[code] || { icon: 'wx-cloudy', label: '—' };
-  return `<svg class="wicon"><use href="#${w.icon}"/></svg><span class="wtemp">${temp}°</span><span>${w.label}</span>`;
+function wxHtml(w) {
+  const info = WX[w.code] || { icon: 'wx-cloudy', label: '—' };
+  // กลางคืนท้องฟ้าโปร่ง → ไอคอนพระจันทร์
+  const icon = !w.isDay && info.icon === 'wx-sunny' ? 'wx-moon' : info.icon;
+  return `<svg class="wicon" aria-hidden="true"><use href="#${icon}"/></svg><span class="wtemp">${w.temp}°</span><span>${info.label}</span>`;
 }
 
 let cameras = [];
@@ -75,13 +88,15 @@ updateHeaderOffset();
 window.addEventListener('resize', updateHeaderOffset);
 
 // ── Clock ──
+const jstFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Tokyo', hourCycle: 'h23',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+});
 function updateClock() {
-  const jst = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }));
-  const p = n => String(n).padStart(2,'0');
-  document.getElementById('jst-clock').textContent = `${p(jst.getHours())}:${p(jst.getMinutes())}:${p(jst.getSeconds())}`;
-  const days = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
-  const mos  = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-  document.getElementById('jst-sub').textContent = `JST · ${days[jst.getDay()]} ${jst.getDate()} ${mos[jst.getMonth()]} ${jst.getFullYear()}`;
+  const p = Object.fromEntries(jstFormat.formatToParts(new Date()).map(x => [x.type, x.value]));
+  document.getElementById('jst-clock').textContent = `${p.hour}:${p.minute}:${p.second}`;
+  document.getElementById('jst-sub').textContent = `JST · ${p.weekday} ${p.day} ${p.month} ${p.year}`.toUpperCase();
 }
 updateClock();
 setInterval(updateClock, 1000);
@@ -91,6 +106,7 @@ let lastLoadTime = Date.now();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && cameras.length > 0) {
     if (Date.now() - lastLoadTime >= 5 * 60 * 1000) loadFromSheet();
+    if (weatherLoadedAt && Date.now() - weatherLoadedAt >= WEATHER_REFRESH_MS) fetchWeather();
   }
 });
 
@@ -158,18 +174,27 @@ async function fetchWithTimeout(url, ms = 10000) {
   }
 }
 
-// ── 12. Weather (Open-Meteo ฟรี ไม่ต้อง key) ──
+// ── 12. Weather (Open-Meteo ฟรี ไม่ต้อง key) — ทุกเมืองในคำขอเดียว ──
+let weatherTimer = null;
+let weatherLoadedAt = 0;
 async function fetchWeather() {
   const cities = Object.entries(CITIES).filter(([k]) => k !== 'other');
-  await Promise.all(cities.map(async ([key, c]) => {
-    try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weathercode&timezone=Asia%2FTokyo`;
-      const res = await fetch(url);
-      const data = await res.json();
-      weatherCache[key] = { temp: Math.round(data.current.temperature_2m), code: data.current.weathercode };
-    } catch(e) {}
-  }));
-  renderWeatherBadges();
+  const lat = cities.map(([, c]) => c.lat).join(',');
+  const lon = cities.map(([, c]) => c.lon).join(',');
+  try {
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&timezone=Asia%2FTokyo`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : [data];
+    list.forEach((d, i) => {
+      if (!d || !d.current || !cities[i]) return;
+      weatherCache[cities[i][0]] = { temp: Math.round(d.current.temperature_2m), code: d.current.weather_code, isDay: d.current.is_day === 1 };
+    });
+    weatherLoadedAt = Date.now();
+    renderWeatherBadges();
+  } catch(e) {}
+  clearTimeout(weatherTimer);
+  weatherTimer = setTimeout(fetchWeather, WEATHER_REFRESH_MS);
 }
 
 function renderWeatherBadges() {
@@ -177,7 +202,7 @@ function renderWeatherBadges() {
     const key = el.dataset.city;
     const w = weatherCache[key];
     if (!w) return;
-    el.innerHTML = wxHtml(w.code, w.temp);
+    el.innerHTML = wxHtml(w);
     el.style.opacity = '1';
   });
 }
@@ -358,7 +383,7 @@ function render() {
       sec.className = 'city-section';
       sec.dataset.city = key;
       const wx = weatherCache[key];
-      const wxBadge = key !== 'other' ? `<div class="city-weather" data-city="${key}" style="opacity:${wx?1:0}">${wx ? wxHtml(wx.code, wx.temp) : ''}</div>` : '';
+      const wxBadge = key !== 'other' ? `<div class="city-weather" data-city="${key}" style="opacity:${wx?1:0}">${wx ? wxHtml(wx) : ''}</div>` : '';
       sec.innerHTML = `<div class="city-header"><div class="city-bar" style="background:${city.color}"></div><div class="city-name-block"><span class="city-th">${city.th}</span><span class="city-en">${city.en}</span></div><span class="city-count">${cams.length} CAM</span><div class="city-spacer"></div>${wxBadge}</div><div class="city-divider"></div>`;
       const grid = document.createElement('div');
       grid.className = 'cam-grid';
