@@ -1,4 +1,4 @@
-const VERSION = '1773985390';
+const VERSION = '2';
 const CACHE = `japan-live-v${VERSION}`;
 const STATIC = [
   './',
@@ -6,6 +6,17 @@ const STATIC = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+];
+
+// live / dynamic sources — never cache
+const PASSTHROUGH = [
+  'youtube.com',
+  'ytimg.com',
+  'script.google.com',
+  'script.googleusercontent.com',
+  'open-meteo.com',
+  'openstreetmap.org',
+  'fonts.googleapis.com',
 ];
 
 self.addEventListener('install', e => {
@@ -24,29 +35,34 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
+function putInCache(req, res) {
+  if (res && res.status === 200) {
+    const clone = res.clone();
+    caches.open(CACHE).then(c => c.put(req, clone));
+  }
+  return res;
+}
 
-  if (
-    url.hostname.includes('youtube.com') ||
-    url.hostname.includes('ytimg.com') ||
-    url.hostname.includes('script.google.com') ||
-    url.hostname.includes('open-meteo.com') ||
-    url.hostname.includes('openstreetmap.org') ||
-    url.hostname.includes('fonts.googleapis.com')
-  ) {
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (PASSTHROUGH.some(h => url.hostname.includes(h))) return;
+
+  // Page itself: network first, so a new deploy shows up on the next visit.
+  // Fall back to the cached copy only when offline.
+  const isPage = e.request.mode === 'navigate' ||
+    (url.origin === self.location.origin && url.pathname.endsWith('.html'));
+  if (isPage) {
+    e.respondWith(
+      fetch(e.request)
+        .then(res => putInCache(e.request, res))
+        .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
+    );
     return;
   }
 
+  // Icons, manifest, Leaflet, font files: cache first.
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      if (cached) return cached;
-      return fetch(e.request).then(res => {
-        if (!res || res.status !== 200) return res;
-        const clone = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, clone));
-        return res;
-      });
-    })
+    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => putInCache(e.request, res)))
   );
 });
