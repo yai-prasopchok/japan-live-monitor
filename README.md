@@ -4,7 +4,7 @@
 
 🔗 **[เปิดใช้งาน](https://yai-prasopchok.github.io/japan-live-monitor/)**
 
-![Japan Live Monitor Screenshot](screenshot.png)
+![Japan Live Monitor Screenshot](screenshot.jpg)
 
 ---
 
@@ -12,13 +12,13 @@
 
 - 📍 จัดกล้องเป็นกลุ่มตามเมือง — โตเกียว, โอซาก้า, เกียวโต, ฮอกไกโด, ฟุกุโอกะ, นารา
 - 🌤 Weather overlay แสดงอุณหภูมิและสภาพอากาศแบบ real-time แต่ละเมือง
-- 🗺 Map view ดูตำแหน่งกล้องบนแผนที่
+- 🗺 Map view ปักหมุดรายเมืองบนแผนที่ กดหมุดเพื่อเลือกกล้องในเมืองนั้น
 - 🕐 นาฬิกา Japan Standard Time (JST) แบบ real-time
 - 🔍 ค้นหากล้องและเรียงลำดับ (A-Z / Z-A)
 - 🔗 ดึงรายการกล้องจาก Google Sheets ผ่าน Apps Script
 - ↻ Auto refresh เมื่อกลับมาที่ tab (threshold 5 นาที)
-- ⛶ คลิกขยายกล้องเต็มจอ พร้อม Picture-in-Picture
-- ⏸ Auto pause iframe เมื่อ scroll พ้นจอ ประหยัด CPU
+- ⛶ คลิกขยายกล้องเต็มจอ
+- ⏸ โหลดวิดีโอเฉพาะกล้องที่อยู่ใกล้จอ และหยุดเมื่อ scroll พ้นไป ประหยัด CPU
 - 💾 จำค่า city filter, คอลัมน์ และการเรียงลำดับ
 - 📱 รองรับมือถือ, แท็บเล็ต และติดหน้าจอได้ (PWA)
 
@@ -121,6 +121,8 @@ japan-live-monitor/
 ├── sw.js             # Service Worker
 ├── icon-192.png      # App icon
 ├── icon-512.png      # App icon (large)
+├── screenshot.jpg    # ภาพหน้าจอใน README
+├── LICENSE
 └── README.md
 ```
 
@@ -128,11 +130,11 @@ japan-live-monitor/
 
 ## Tech Stack
 
-- **Frontend:** HTML, CSS, JavaScript (vanilla — ไม่มี dependencies)
+- **Frontend:** HTML, CSS, JavaScript (vanilla — ไม่มี build step)
 - **Data source:** Google Sheets + Google Apps Script
 - **Video:** YouTube Embed API
 - **Weather:** [Open-Meteo](https://open-meteo.com/) (ฟรี ไม่ต้อง API key)
-- **Map:** OpenStreetMap (ฟรี ไม่ต้อง API key)
+- **Map:** [Leaflet](https://leafletjs.com/) (โหลดจาก CDN เมื่อเปิด Map view) + OpenStreetMap tiles (ฟรี ไม่ต้อง API key)
 - **Font:** Bebas Neue, Sarabun (Google Fonts)
 
 ---
@@ -140,6 +142,12 @@ japan-live-monitor/
 ## ข้อจำกัด
 
 - กล้องที่แสดงต้องเป็น YouTube live stream เท่านั้น
-- Apps Script มี quota ฟรี 20,000 requests/วัน (เกินพอสำหรับใช้ส่วนตัว)
+- Apps Script มี [quota การใช้งานรายวัน](https://developers.google.com/apps-script/guides/services/quotas) — ใช้ส่วนตัวมักไม่ถึง
+- ไลฟ์ YouTube จบ ถูกตั้งเป็นส่วนตัว หรือถูกลบได้ตลอด ควรตรวจรายการใน Sheet เป็นระยะ
 - PWA ต้องเสิร์ฟผ่าน HTTPS (GitHub Pages รองรับอยู่แล้ว)
-- Picture-in-Picture อาจไม่รองรับบางเบราว์เซอร์
+
+---
+
+## License
+
+[MIT](LICENSE) — ภาพจากกล้องเป็นลิขสิทธิ์ของเจ้าของช่อง YouTube แต่ละช่อง
