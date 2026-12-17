@@ -97,7 +97,7 @@
   </symbol>
 </svg>
 
-<div id="header">
+<header id="header">
   <div class="header-top">
     <div>
       <div class="logo"><div class="logo-dot"></div>JAPAN LIVE</div>
@@ -109,21 +109,21 @@
     </div>
     <div class="header-right">
       <div id="source-badge" class="loading"><div class="sd"></div><span id="source-text">กำลังโหลด...</span></div>
-      <div class="col-grp">
-        <button class="col-btn" data-cols="2">2</button>
-        <button class="col-btn" data-cols="3">3</button>
-        <button class="col-btn" data-cols="4">4</button>
+      <div class="col-grp" role="group" aria-label="จำนวนคอลัมน์">
+        <button class="col-btn" data-cols="2" aria-label="2 คอลัมน์">2</button>
+        <button class="col-btn" data-cols="3" aria-label="3 คอลัมน์">3</button>
+        <button class="col-btn" data-cols="4" aria-label="4 คอลัมน์">4</button>
       </div>
-      <button class="hbtn active" id="btn-grid" title="Grid view"><svg class="ico"><use href="#ico-grid"/></svg></button>
-      <button class="hbtn" id="btn-map" title="Map view"><svg class="ico"><use href="#ico-map"/></svg></button>
-      <button class="hbtn hbtn-accent" onclick="loadFromSheet()" title="Refresh"><svg class="ico"><use href="#ico-refresh"/></svg></button>
+      <button class="hbtn active" id="btn-grid" title="มุมมองตาราง" aria-label="มุมมองตาราง" aria-pressed="true"><svg class="ico"><use href="#ico-grid"/></svg></button>
+      <button class="hbtn" id="btn-map" title="มุมมองแผนที่" aria-label="มุมมองแผนที่" aria-pressed="false"><svg class="ico"><use href="#ico-map"/></svg></button>
+      <button class="hbtn hbtn-accent" id="btn-refresh" title="โหลดรายการกล้องใหม่" aria-label="โหลดรายการกล้องใหม่"><svg class="ico"><use href="#ico-refresh"/></svg></button>
     </div>
   </div>
-  <div class="header-controls" id="filter-bar">
+  <div class="header-controls" id="filter-bar" role="toolbar" aria-label="กรองตามเมือง">
     <div class="ctrl-spacer"></div>
-    <input type="text" id="search-input" placeholder="ค้นหากล้อง...">
+    <input type="search" id="search-input" placeholder="ค้นหากล้อง..." aria-label="ค้นหากล้อง">
     <div class="ctrl-sep"></div>
-    <select id="sort-select">
+    <select id="sort-select" aria-label="เรียงลำดับ">
       <option value="default">ตามเมือง</option>
       <option value="az">A → Z</option>
       <option value="za">Z → A</option>
@@ -131,32 +131,37 @@
     <span id="search-count"></span>
   </div>
   <div id="mobile-search-bar">
-    <input type="text" id="mob-search" placeholder="ค้นหากล้อง...">
-    <select id="mob-sort">
+    <input type="search" id="mob-search" placeholder="ค้นหากล้อง..." aria-label="ค้นหากล้อง">
+    <select id="mob-sort" aria-label="เรียงลำดับ">
       <option value="default">ตามเมือง</option>
       <option value="az">A → Z</option>
       <option value="za">Z → A</option>
     </select>
   </div>
-</div>
+</header>
 
+<main>
+<h1 class="sr-only">Japan Live Monitor — กล้องสดในญี่ปุ่น</h1>
 <div id="state-screen"><div class="spinner"></div><div class="state-title">กำลังดึงข้อมูลจาก Sheet...</div></div>
 <div id="main" style="display:none;"></div>
 <div id="map-view">
-  <div id="map-canvas"></div>
+  <div id="map-canvas" role="region" aria-label="แผนที่กล้อง"></div>
   <div class="map-list" id="map-list"></div>
 </div>
+</main>
 
-<div id="lightbox">
+<div id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+  <span class="lb-guard" data-to="last" tabindex="0"></span>
   <div id="lb-actions">
     <button id="lb-share" title="คัดลอกลิงก์กล้องนี้" aria-label="คัดลอกลิงก์กล้องนี้"><svg class="ico"><use href="#ico-share"/></svg></button>
     <button id="lb-close" title="ปิด" aria-label="ปิด"><svg class="ico"><use href="#ico-close"/></svg></button>
   </div>
   <div id="lb-title"></div>
-  <iframe id="lb-iframe" src="" allow="autoplay; picture-in-picture" allowfullscreen></iframe>
+  <iframe id="lb-iframe" title="วิดีโอสดจากกล้อง" src="" allow="autoplay; picture-in-picture" allowfullscreen></iframe>
+  <span class="lb-guard" data-to="first" tabindex="0"></span>
 </div>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script src="app.js"></script>
 </body>

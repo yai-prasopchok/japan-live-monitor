@@ -74,7 +74,7 @@ function loadPrefs() {
     if (['default','az','za'].includes(p.sort)) currentSort = p.sort;
     document.getElementById('sort-select').value = currentSort;
     document.getElementById('mob-sort').value = currentSort;
-    document.querySelectorAll('.col-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.cols) === currentCols));
+    document.querySelectorAll('.col-btn').forEach(b => { b.classList.toggle('active', parseInt(b.dataset.cols) === currentCols); b.setAttribute('aria-pressed', String(parseInt(b.dataset.cols) === currentCols)); });
   } catch(e) {}
 }
 
@@ -408,14 +408,14 @@ function makeCard(cam) {
   card.innerHTML = `
     <img class="cam-thumb" src="${thumbUrl(cam.id)}" alt="${esc(cam.title)}" loading="lazy" decoding="async">
     <div class="cam-fallback"><div class="cam-fallback-label">${esc(cam.title)}<br><span style="font-size:10px;color:var(--muted)">ไม่สามารถโหลดภาพได้</span></div></div>
-    <iframe src="" allow="autoplay" allowfullscreen></iframe>
+    <iframe src="" title="${esc(cam.title)}" tabindex="-1" aria-hidden="true" allow="autoplay" allowfullscreen></iframe>
     <div class="thumb-play"><svg class="ico" style="width:18px;height:18px;color:#fff"><use href="#ico-play"/></svg></div>
     <div class="cam-overlay"></div>
     <div class="cam-bar">
       <span class="cam-label">${esc(cam.title)}${cam.status === 'not_live' ? '<span class="cam-tag">ไม่ได้ไลฟ์</span>' : ''}</span>
       <div class="cam-btns">
         <button class="cam-act cam-fav" title="กล้องโปรด" aria-label="กล้องโปรด" aria-pressed="false"><svg class="ico"><use href="#ico-star"/></svg></button>
-        <button class="cam-act cam-expand" title="ขยาย" aria-label="ขยาย"><svg class="ico"><use href="#ico-expand"/></svg></button>
+        <button class="cam-act cam-expand" title="ขยาย" aria-label="เปิดกล้อง ${esc(cam.title)} เต็มจอ"><svg class="ico"><use href="#ico-expand"/></svg></button>
       </div>
     </div>`;
   const thumb = card.querySelector('.cam-thumb');
@@ -484,7 +484,7 @@ async function renderMap() {
   // กล้องที่มี lat/lon ใน Sheet → หมุดตำแหน่งจริง
   filtered.filter(c => c.lat != null).forEach(cam => {
     const city = CITIES[cam.city] || CITIES.other;
-    L.marker([cam.lat, cam.lon], { icon: dotIcon(city.color, 12) }).addTo(leafletMap)
+    L.marker([cam.lat, cam.lon], { icon: dotIcon(city.color, 12), title: cam.title }).addTo(leafletMap)
       .bindPopup(`<strong>${esc(cam.title)}</strong>${city.th}${camButton(cam, 'ดูกล้อง')}`);
     points.push([cam.lat, cam.lon]);
   });
@@ -496,7 +496,7 @@ async function renderMap() {
   Object.entries(CITIES).forEach(([key, city]) => {
     const cams = grouped[key].filter(c => c.lat == null);
     if (!cams.length) return;
-    L.marker([city.lat, city.lon], { icon: dotIcon(city.color, key === 'other' ? 10 : 14) }).addTo(leafletMap)
+    L.marker([city.lat, city.lon], { icon: dotIcon(city.color, key === 'other' ? 10 : 14), title: `${city.th} · ${cams.length} กล้อง` }).addTo(leafletMap)
       .bindPopup(`<strong>${city.th} · ${cams.length} กล้อง</strong>${cams.map(c => camButton(c)).join('')}`);
     points.push([city.lat, city.lon]);
   });
@@ -541,6 +541,7 @@ function buildFilters() {
     const b = document.createElement('button');
     const isActive = currentCity === city;
     b.className = 'city-pill' + (isActive ? ' active' : '');
+    b.setAttribute('aria-pressed', String(isActive));
     b.dataset.city = city;
     if (isActive && activeColor) { b.style.borderColor = activeColor; b.style.color = activeColor; b.style.background = `${activeColor}14`; }
     b.innerHTML = `<span class="pip" style="background:${pip}"></span>${label}<span style="color:var(--muted);font-size:10px;margin-left:3px">${count}</span>`;
@@ -567,24 +568,29 @@ function buildFilters() {
 document.querySelectorAll('.col-btn').forEach(b => {
   b.addEventListener('click', () => {
     currentCols = parseInt(b.dataset.cols);
-    document.querySelectorAll('.col-btn').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.col-btn').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     document.querySelectorAll('.cam-grid').forEach(g => g.style.gridTemplateColumns = `repeat(${currentCols}, 1fr)`);
     savePrefs();
   });
 });
 
 // ── View toggle ──
+function setViewButtons() {
+  [['btn-grid', 'grid'], ['btn-map', 'map']].forEach(([id, v]) => {
+    const b = document.getElementById(id);
+    b.classList.toggle('active', currentView === v);
+    b.setAttribute('aria-pressed', String(currentView === v));
+  });
+}
 document.getElementById('btn-grid').addEventListener('click', () => {
   currentView = 'grid';
-  document.getElementById('btn-grid').classList.add('active');
-  document.getElementById('btn-map').classList.remove('active');
+  setViewButtons();
   showMain();
   renderView();
 });
 document.getElementById('btn-map').addEventListener('click', () => {
   currentView = 'map';
-  document.getElementById('btn-map').classList.add('active');
-  document.getElementById('btn-grid').classList.remove('active');
+  setViewButtons();
   showMain();
   renderView();
 });
@@ -623,7 +629,9 @@ function openLB(cam) {
   lbCam = cam;
   document.getElementById('lb-title').textContent = `${cam.title.toUpperCase()} · ${(CITIES[cam.city]||CITIES.other).en}`;
   document.getElementById('lb-iframe').src = src(cam.id);
+  if (!document.getElementById('lightbox').classList.contains('open')) lbReturnFocus = document.activeElement;
   document.getElementById('lightbox').classList.add('open');
+  document.getElementById('lb-close').focus();
   history.replaceState(null, '', `#cam=${cam.id}`);
 }
 function closeLB() {
@@ -631,6 +639,8 @@ function closeLB() {
   document.getElementById('lightbox').classList.remove('open');
   document.getElementById('lb-iframe').src = '';
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  if (lbReturnFocus && document.contains(lbReturnFocus)) lbReturnFocus.focus();
+  lbReturnFocus = null;
 }
 
 // ── ลิงก์ตรงไปที่กล้อง: #cam=<video id> ──
@@ -683,6 +693,16 @@ function toggleFavorite(cam, btn) {
   showToast(on ? `เพิ่ม ${cam.title} เป็นกล้องโปรดแล้ว` : `เอา ${cam.title} ออกจากกล้องโปรดแล้ว`);
 }
 document.getElementById('lb-close').addEventListener('click', closeLB);
+document.getElementById('btn-refresh').addEventListener('click', () => loadFromSheet());
+
+// lightbox: keep keyboard focus inside while open, give it back on close
+let lbReturnFocus = null;
+// guards at both ends catch focus leaving — also out of the cross-origin YouTube iframe,
+// where our keydown handlers never see the Tab key
+document.querySelectorAll('.lb-guard').forEach(g => g.addEventListener('focus', () => {
+  const items = [...document.querySelectorAll('#lb-actions button, #lb-iframe')];
+  (g.dataset.to === 'first' ? items[0] : items[items.length - 1]).focus();
+}));
 document.getElementById('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') closeLB(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('lightbox').classList.contains('open')) closeLB(); });
 
@@ -698,7 +718,7 @@ function showToast(msg) {
 
 // ── Init ──
 loadPrefs();
-document.querySelectorAll('.col-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.cols) === currentCols));
+document.querySelectorAll('.col-btn').forEach(b => { b.classList.toggle('active', parseInt(b.dataset.cols) === currentCols); b.setAttribute('aria-pressed', String(parseInt(b.dataset.cols) === currentCols)); });
 loadFromSheet();
 
 // ── PWA Service Worker ──
