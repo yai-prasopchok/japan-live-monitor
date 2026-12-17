@@ -6,101 +6,108 @@
 
 ![Japan Live Monitor Screenshot](screenshot.jpg)
 
+[![test](https://github.com/yai-prasopchok/japan-live-monitor/actions/workflows/test.yml/badge.svg)](https://github.com/yai-prasopchok/japan-live-monitor/actions/workflows/test.yml)
+
 ---
 
 ## Features
 
 - 📍 จัดกล้องเป็นกลุ่มตามเมือง — โตเกียว, โอซาก้า, เกียวโต, ฮอกไกโด, ฟุกุโอกะ, นารา
-- 🌤 Weather overlay แสดงอุณหภูมิและสภาพอากาศแบบ real-time แต่ละเมือง
-- 🗺 Map view ปักหมุดรายเมืองบนแผนที่ กดหมุดเพื่อเลือกกล้องในเมืองนั้น
-- 🕐 นาฬิกา Japan Standard Time (JST) แบบ real-time
+- 🟢 ซ่อนกล้องที่ไลฟ์จบ ถูกลบ หรือถูกตั้งเป็นส่วนตัวให้อัตโนมัติ (ตรวจจาก Google Sheet ทุกวัน)
+- ★ กล้องโปรด และลิงก์ตรงไปที่กล้อง (`#cam=<video id>`) พร้อมปุ่มคัดลอก/แชร์ลิงก์
+- 🌤 สภาพอากาศแต่ละเมืองแบบ real-time อัปเดตทุก 30 นาที
+- 🗺 Map view ปักหมุดตำแหน่งกล้องจริงเมื่อใส่ lat/lon ใน Sheet (ไม่ใส่ก็ปักกลางเมือง)
+- ⚡ เปิดแล้วเห็นกล้องทันทีจากรายการที่เก็บไว้ในเครื่อง แล้วค่อยอัปเดตจาก Sheet
+- 🕐 นาฬิกา Japan Standard Time (JST)
 - 🔍 ค้นหากล้องและเรียงลำดับ (A-Z / Z-A)
-- 🔗 ดึงรายการกล้องจาก Google Sheets ผ่าน Apps Script
-- ↻ Auto refresh เมื่อกลับมาที่ tab (threshold 5 นาที)
 - ⛶ คลิกขยายกล้องเต็มจอ
 - ⏸ โหลดวิดีโอเฉพาะกล้องที่อยู่ใกล้จอ และหยุดเมื่อ scroll พ้นไป ประหยัด CPU
-- 💾 จำค่า city filter, คอลัมน์ และการเรียงลำดับ
-- 📱 รองรับมือถือ, แท็บเล็ต และติดหน้าจอได้ (PWA)
+- 💾 จำเมือง คอลัมน์ การเรียงลำดับ และกล้องโปรด
+- ♿ ใช้ด้วยคีย์บอร์ดและ screen reader ได้ (ตรวจด้วย axe-core ทุกครั้งที่ push)
+- 📱 รองรับมือถือ แท็บเล็ต และติดตั้งเป็นแอปได้ (PWA)
 
 ---
 
-## วิธีใช้งาน
+## ตั้งค่าครั้งแรก
 
 ### 1. สร้าง Google Sheet
 
-เปิด [Google Sheets](https://sheets.google.com) แล้วสร้างไฟล์ใหม่ชื่อ **Japan Live Cameras**
+สร้าง Google Sheet ใหม่ แถวที่ 1 เป็นหัวตาราง แล้วใส่กล้องตั้งแต่แถวที่ 2
 
-จัดคอลัมน์ดังนี้:
-
-| A (id) | B (title) | C (city) |
-|--------|-----------|----------|
-| 3Q5wZeTuttw | Shibuya Crossing | tokyo |
+| id | title | city |
+|----|-------|------|
+| https://www.youtube.com/watch?v=3Q5wZeTuttw | Shibuya Crossing | tokyo |
 | bzn2QWfOLFY | Dotonbori Canal | osaka |
-| Y1XxYLwpJy4 | Higashi Honganji | kyoto |
 
-**ค่า city ที่รองรับ:** `tokyo` · `osaka` · `kyoto` · `hokkaido` · `fukuoka` · `nara` · `other`
+- **id** — วางลิงก์ YouTube ทั้งลิงก์ หรือ video ID 11 ตัวอักษรก็ได้ (รองรับ `watch?v=`, `youtu.be/`, `/live/`, `/embed/`, `/shorts/`)
+- **city** — `tokyo` · `osaka` · `kyoto` · `hokkaido` · `fukuoka` · `nara` · `other` (ตัวพิมพ์เล็ก/ใหญ่ได้หมด)
 
-> รองรับทั้ง `tokyo` และ `Tokyo` — ไม่ต้องสนใจตัวพิมพ์เล็ก/ใหญ่
+คอลัมน์อื่นจะถูกเพิ่มให้เองในขั้นตอนที่ 4
 
-### 2. สร้าง Apps Script
+### 2. ใส่ Apps Script
 
-ใน Google Sheet ไปที่ **Extensions → Apps Script** แล้ววางโค้ดนี้:
-
-```javascript
-function doGet(e) {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  const rows = sheet.getDataRange().getValues();
-
-  const cameras = rows.slice(1)
-    .filter(r => r[0])
-    .map(r => ({
-      id:    String(r[0]).trim(),
-      title: String(r[1]).trim() || 'Live Camera',
-      city:  String(r[2]).trim() || 'other'
-    }));
-
-  return ContentService
-    .createTextOutput(JSON.stringify({ cameras }))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-```
-
-กด **Save** แล้วตั้งชื่อ project ว่า **JapanLiveAPI**
+1. ใน Sheet ไปที่ **Extensions → Apps Script**
+2. ลบโค้ดเดิมในไฟล์ `Code.gs` แล้ววางโค้ดทั้งหมดจาก [`apps-script/Code.gs`](apps-script/Code.gs)
+3. **แนะนำ:** ที่แถบซ้ายกด **Services ➕ → YouTube Data API v3 → Add**
+   ใช้ตรวจสถานะกล้องได้แม่นและไม่โดน YouTube บล็อก ใช้บัญชี Google ของคุณเอง ไม่ต้องมี API key
+   (โควตาฟรี 10,000 หน่วย/วัน ตรวจ 50 กล้องใช้ 1 หน่วย)
+4. กด **Save**
 
 ### 3. Deploy เป็น Web App
 
-1. กด **Deploy → New deployment**
-2. เลือก Type: **Web app**
-3. Execute as: **Me**
-4. Who has access: **Anyone**
-5. กด **Deploy** แล้ว copy URL ที่ได้
+1. กด **Deploy → New deployment** → เลือก Type: **Web app**
+2. Execute as: **Me** · Who has access: **Anyone**
+3. กด **Deploy** อนุญาตสิทธิ์ตามที่ Google ถาม แล้ว copy URL ที่ได้
 
-### 4. ใส่ URL ใน index.html
+### 4. ตั้งค่า Sheet และเปิดการตรวจอัตโนมัติ
 
-เปิดไฟล์ `index.html` แล้วหาบรรทัดนี้:
+reload หน้า Sheet จะมีเมนู **🎥 Japan Live** ขึ้นมา
+
+1. **ตั้งค่า Sheet** — เพิ่มคอลัมน์ `hide`, `status`, `checked_at`, `lat`, `lon` ต่อท้าย พร้อม dropdown เมืองและ checkbox (ข้อมูลเดิมไม่ถูกแก้)
+2. **ตรวจสถานะกล้องทั้งหมดตอนนี้** — เขียนผลลงคอลัมน์ `status` พร้อมระบายสีแถว
+3. **เปิดการตรวจอัตโนมัติทุกวัน** — ตรวจซ้ำทุกวันช่วง 06:00–07:00
+
+### 5. ใส่ URL ใน app.js
+
+เปิด `app.js` แล้วแก้บรรทัดแรก:
 
 ```javascript
-const SCRIPT_URL = 'https://script.google.com/macros/s/...';
+const SCRIPT_URL = 'https://script.google.com/macros/s/.../exec';
 ```
 
-แทนที่ด้วย URL ที่ได้จากขั้นตอน 3 แล้ว push ขึ้น GitHub
-
-### 5. เปิดใช้งาน
-
-เปิด [https://yai-prasopchok.github.io/japan-live-monitor/](https://yai-prasopchok.github.io/japan-live-monitor/) ได้เลย
+push ขึ้น GitHub แล้วเปิด GitHub Pages ของ repo ได้เลย
 
 ---
 
-## การเพิ่มกล้องใหม่
+## อัปเกรดจากเวอร์ชันเก่า (Sheet มีแค่ id / title / city)
 
-เพิ่มแถวใน Google Sheet ได้เลย แล้วกดปุ่ม **Refresh** ในหน้าจอ
+หน้าเว็บเวอร์ชันใหม่ใช้กับ Apps Script ตัวเก่าได้ แต่จะยังไม่ซ่อนกล้องที่ตาย จนกว่าจะอัปเกรด:
 
-**วิธีหา YouTube Video ID:**
-```
-https://www.youtube.com/watch?v=3Q5wZeTuttw
-                                 ^^^^^^^^^^^
-                                 นี่คือ Video ID
-```
+1. **Extensions → Apps Script** → แทนที่โค้ดทั้งหมดด้วย [`apps-script/Code.gs`](apps-script/Code.gs) → เพิ่ม Service **YouTube Data API v3** (แนะนำ) → Save
+2. **Deploy → Manage deployments** → กดดินสอ ✏️ → Version: **New version** → **Deploy**
+   (วิธีนี้ URL เดิมไม่เปลี่ยน ไม่ต้องแก้ `app.js`)
+3. reload Sheet แล้วทำขั้นตอนที่ 4 ด้านบน
+
+---
+
+## คอลัมน์ใน Sheet
+
+ลำดับคอลัมน์สลับได้ ระบบอ่านจากชื่อหัวตาราง
+
+| คอลัมน์ | ใครกรอก | ความหมาย |
+|---------|---------|----------|
+| `id` | คุณ | ลิงก์ YouTube หรือ video ID (บังคับ) |
+| `title` | คุณ | ชื่อกล้อง |
+| `city` | คุณ | เมือง (dropdown) |
+| `hide` | คุณ | ติ๊กเพื่อซ่อนกล้องจากหน้าเว็บโดยไม่ต้องลบแถว |
+| `lat`, `lon` | คุณ (ไม่บังคับ) | พิกัดกล้อง ใช้ปักหมุดตำแหน่งจริงบนแผนที่ |
+| `status` | สคริปต์ | 🟢 กำลังไลฟ์ · 🟡 ไม่ได้ไลฟ์ · 🔴 ไลฟ์จบแล้ว · 🔒 ส่วนตัว · ⚫ ถูกลบ · 🚫 ห้ามฝัง · ⚪ ตรวจไม่ได้ |
+| `checked_at` | สคริปต์ | เวลาที่ตรวจล่าสุด |
+
+หน้าเว็บจะซ่อนกล้องที่ติ๊ก `hide` และกล้องที่ status เป็น ไลฟ์จบ / ส่วนตัว / ถูกลบ / ห้ามฝัง
+กล้องที่ "ไม่ได้ไลฟ์" ยังแสดงอยู่พร้อมป้ายกำกับ ส่วน "ตรวจไม่ได้" แสดงตามปกติ
+
+**วิธีเพิ่มกล้องใหม่:** เพิ่มแถวใน Sheet แล้วกดปุ่ม ↻ บนหน้าเว็บ
 
 ---
 
@@ -112,18 +119,33 @@ https://www.youtube.com/watch?v=3Q5wZeTuttw
 
 ---
 
-## โครงสร้างไฟล์
+## พัฒนาต่อ
+
+ไม่มี build step แก้ไฟล์แล้วเปิดผ่าน static server ได้เลย เช่น `npx serve .`
+
+```bash
+npm install
+npm test               # ทดสอบ apps-script/Code.gs (ไม่ต้องใช้เน็ต)
+npm run test:browser   # ทดสอบหน้าเว็บ + accessibility ด้วย Google Chrome
+```
+
+GitHub Actions รันทั้งสองชุดทุกครั้งที่ push ขึ้น `main` และทุก pull request
+
+### โครงสร้างไฟล์
 
 ```
 japan-live-monitor/
-├── index.html        # ไฟล์หลัก
-├── manifest.json     # PWA manifest
-├── sw.js             # Service Worker
-├── icon-192.png      # App icon
-├── icon-512.png      # App icon (large)
-├── screenshot.jpg    # ภาพหน้าจอใน README
-├── LICENSE
-└── README.md
+├── index.html              # โครงหน้า + SVG icons
+├── style.css
+├── app.js                  # โค้ดหน้าเว็บทั้งหมด (SCRIPT_URL อยู่บรรทัดแรก)
+├── sw.js                   # Service Worker (ไฟล์ของเว็บดึงจากเน็ตก่อน ออฟไลน์ใช้ cache)
+├── manifest.json           # PWA manifest
+├── apps-script/Code.gs     # วางใน Apps Script ของ Google Sheet
+├── tests/                  # ชุดทดสอบ (ไม่ถูกใช้บนหน้าเว็บ)
+├── icon-192.png, icon-512.png, icon-maskable-512.png
+├── og-image.jpg            # ภาพตอนแชร์ลิงก์
+├── screenshot.jpg
+└── LICENSE
 ```
 
 ---
@@ -131,19 +153,22 @@ japan-live-monitor/
 ## Tech Stack
 
 - **Frontend:** HTML, CSS, JavaScript (vanilla — ไม่มี build step)
-- **Data source:** Google Sheets + Google Apps Script
-- **Video:** YouTube Embed API
+- **Data source:** Google Sheets + Google Apps Script (+ YouTube Data API v3 สำหรับตรวจสถานะ)
+- **Video:** YouTube embed
 - **Weather:** [Open-Meteo](https://open-meteo.com/) (ฟรี ไม่ต้อง API key)
-- **Map:** [Leaflet](https://leafletjs.com/) (โหลดจาก CDN เมื่อเปิด Map view) + OpenStreetMap tiles (ฟรี ไม่ต้อง API key)
+- **Map:** [Leaflet](https://leafletjs.com/) (โหลดจาก CDN เมื่อเปิด Map view) + OpenStreetMap tiles
 - **Font:** Bebas Neue, Sarabun (Google Fonts)
+- **Tests:** Node.js, Playwright, axe-core
 
 ---
 
 ## ข้อจำกัด
 
-- กล้องที่แสดงต้องเป็น YouTube live stream เท่านั้น
+- กล้องต้องเป็น YouTube live stream ที่อนุญาตให้ฝังในเว็บอื่น
+- ไลฟ์จบ ถูกตั้งเป็นส่วนตัว หรือถูกลบได้ตลอด — เปิดการตรวจอัตโนมัติไว้ แล้วหากล้องใหม่มาแทนตัวที่ซ่อนไป
+- ถ้าไม่ได้เปิด YouTube Data API v3 สคริปต์จะอ่านหน้า YouTube แทน ซึ่งอาจโดนบล็อกชั่วคราวจนได้ "⚪ ตรวจไม่ได้" (กล้องเหล่านั้นจะยังแสดงอยู่)
 - Apps Script มี [quota การใช้งานรายวัน](https://developers.google.com/apps-script/guides/services/quotas) — ใช้ส่วนตัวมักไม่ถึง
-- ไลฟ์ YouTube จบ ถูกตั้งเป็นส่วนตัว หรือถูกลบได้ตลอด ควรตรวจรายการใน Sheet เป็นระยะ
+- ขณะโฟกัสอยู่ในวิดีโอ YouTube ปุ่ม Esc ปิดหน้าต่างไม่ได้ (YouTube รับปุ่มไว้เอง) ให้กด Tab ไปที่ปุ่มปิด
 - PWA ต้องเสิร์ฟผ่าน HTTPS (GitHub Pages รองรับอยู่แล้ว)
 
 ---
