@@ -7,7 +7,8 @@
  * คอลัมน์ใน Sheet (อ่านจากชื่อหัวตารางในแถวที่ 1 ลำดับสลับกันได้):
  *   id          ลิงก์ YouTube หรือ video ID 11 ตัวอักษร (บังคับ)
  *   title       ชื่อกล้อง
- *   city        tokyo · osaka · kyoto · hokkaido · fukuoka · nara · other
+ *   city        ชื่อย่าน เช่น tokyo · fuji · kyoto · niseko · naha (รายการเต็มอยู่ใน AREAS ด้านล่าง
+ *               และใน areas.js ของหน้าเว็บ ซึ่งเป็นที่ผูกย่านกับสนามบิน) ค่าอื่นจะไปอยู่ "อื่นๆ"
  *   hide        ติ๊กเพื่อซ่อนกล้องจากหน้าเว็บโดยไม่ต้องลบแถว
  *   status      สคริปต์เขียนให้เอง (เมนู 🎥 Japan Live → ตรวจสถานะกล้อง)
  *   checked_at  สคริปต์เขียนให้เอง
@@ -20,7 +21,15 @@
  * ถ้าไม่ได้เปิด จะอ่านหน้า YouTube แทน ซึ่ง YouTube อาจบล็อกชั่วคราวจนได้ "ตรวจไม่ได้"
  */
 
-var CITIES = ['tokyo', 'osaka', 'kyoto', 'hokkaido', 'fukuoka', 'nara', 'other'];
+// ใช้ทำ dropdown ในคอลัมน์ city เท่านั้น — ค่าที่ไม่อยู่ในรายการก็ส่งต่อให้หน้าเว็บตามเดิม
+// เพิ่มย่านใหม่: เพิ่มใน areas.js ของหน้าเว็บ (และเพิ่มที่นี่ถ้าอยากให้มีใน dropdown)
+var AREAS = [
+  'tokyo', 'fuji', 'hakone_izu', 'kamakura', 'nikko', 'gunma', 'nagano', 'niigata', 'tokyo_more',
+  'osaka', 'kyoto', 'nara', 'kobe', 'wakayama', 'chugoku', 'osaka_more', 'takayama', 'kanazawa',
+  'alps', 'gifu_ski', 'nagoya_more', 'sapporo', 'niseko', 'hakodate', 'tokachi', 'hokkaido_more', 'fukuoka', 'kyushu',
+  'kagoshima', 'naha', 'okinawa_central', 'okinawa_north', 'okinawa_islands', 'sendai', 'fukushima', 'other',
+];
+var CITY_PATTERN = /^[a-z0-9_-]{1,40}$/;
 var COLUMNS = ['id', 'title', 'city', 'hide', 'status', 'checked_at', 'lat', 'lon'];
 var ALIASES = {
   url: 'id', link: 'id', video: 'id', video_id: 'id', youtube: 'id',
@@ -54,7 +63,7 @@ function doGet() {
     var cam = {
       id: id,
       title: String(r[col.title] == null ? '' : r[col.title]).trim() || 'Live Camera',
-      city: CITIES.indexOf(city) >= 0 ? city : 'other',
+      city: CITY_PATTERN.test(city) ? city : 'other',
     };
     if (col.hide != null && isTicked_(r[col.hide])) cam.hidden = true;
     if (col.status != null) {
@@ -113,7 +122,7 @@ function setupSheet() {
   sheet.setFrozenRows(1);
 
   sheet.getRange(2, col.city + 1, rows, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(CITIES, true).setAllowInvalid(true).build()
+    SpreadsheetApp.newDataValidation().requireValueInList(AREAS, true).setAllowInvalid(true).build()
   );
   sheet.getRange(2, col.hide + 1, rows, 1).insertCheckboxes();
 

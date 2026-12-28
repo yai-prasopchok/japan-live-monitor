@@ -1,9 +1,10 @@
-const VERSION = '3';
+const VERSION = '4';
 const CACHE = `japan-live-v${VERSION}`;
 const STATIC = [
   './',
   './index.html',
   './style.css',
+  './areas.js',
   './app.js',
   './manifest.json',
   './icon-192.png',

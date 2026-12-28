@@ -99,12 +99,17 @@ t('parseStatus reads each kind of YouTube watch page', () => {
 });
 
 t('doGet on the old id/title/city layout', () => {
-  assert.deepEqual(out(load(new Sheet(oldRows))), CAMS.map(c => ({ id: c.id, title: c.title || 'Live Camera', city: ['tokyo', 'osaka'].includes(c.city.toLowerCase()) ? c.city.toLowerCase() : 'other' })));
+  assert.deepEqual(out(load(new Sheet(oldRows))), CAMS.map(c => ({ id: c.id, title: c.title || 'Live Camera', city: c.city.toLowerCase() })));
+});
+
+t('doGet passes any area name through, and turns junk or blanks into other', () => {
+  const cams = out(load(new Sheet([['id', 'title', 'city'], ['3Q5wZeTuttw', 'a', ' Niseko '], ['bzn2QWfOLFY', 'b', ''], ['Y1XxYLwpJy4', 'c', 'ฟูจิ'], ['DjdUEyjx8GM', 'd', '<b>x</b>']])));
+  assert.deepEqual(cams.map(c => c.city), ['niseko', 'other', 'other', 'other']);
 });
 
 t('doGet without a header row falls back to A=id B=title C=city', () => {
   const cams = out(load(new Sheet([['x', 'y', 'z'], ['3Q5wZeTuttw', 'Shibuya', 'Tokyo'], ['https://youtu.be/bzn2QWfOLFY', '', 'nowhere']])));
-  assert.deepEqual(cams, [{ id: '3Q5wZeTuttw', title: 'Shibuya', city: 'tokyo' }, { id: 'bzn2QWfOLFY', title: 'Live Camera', city: 'other' }]);
+  assert.deepEqual(cams, [{ id: '3Q5wZeTuttw', title: 'Shibuya', city: 'tokyo' }, { id: 'bzn2QWfOLFY', title: 'Live Camera', city: 'nowhere' }]);
 });
 
 t('setupSheet on old layout appends columns without touching data', () => {
@@ -114,7 +119,10 @@ t('setupSheet on old layout appends columns without touching data', () => {
   assert.deepEqual(sh.data[0].slice(0, 8), ['id', 'title', 'city', 'hide', 'status', 'checked_at', 'lat', 'lon']);
   CAMS.forEach((c, i) => assert.deepEqual(sh.data[i + 1].slice(0, 3), [c.id, c.title, c.city]));
   assert.ok(sh.checkbox.has(3), 'hide column has checkboxes');
-  assert.deepEqual([...sh.validation[2].list], ['tokyo', 'osaka', 'kyoto', 'hokkaido', 'fukuoka', 'nara', 'other']);
+  const list = [...sh.validation[2].list];
+  for (const k of ['tokyo', 'fuji', 'kyoto', 'niseko', 'naha', 'other']) assert.ok(list.includes(k), k);
+  const webAreas = Object.keys(new Function(fs.readFileSync(new URL('../areas.js', import.meta.url), 'utf8') + '; return AREAS;')());
+  assert.deepEqual(list, webAreas, 'dropdown matches areas.js');
   assert.equal(sh.validation[2].allowInvalid, true);
   assert.equal(sh.frozen, 1);
   assert.equal(out(ctx).length, CAMS.length, 'unticked checkboxes do not hide cameras');

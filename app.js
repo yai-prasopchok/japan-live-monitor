@@ -4,15 +4,9 @@ const VALID_ID = /^[\w-]{11}$/;
 const ESC = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
 
-const CITIES = {
-  tokyo:    { th: 'โตเกียว',  en: 'TOKYO',    color: '#ff3b4e', lat: 35.6762, lon: 139.6503 },
-  osaka:    { th: 'โอซาก้า',  en: 'OSAKA',    color: '#ff8c42', lat: 34.6937, lon: 135.5023 },
-  kyoto:    { th: 'เกียวโต',  en: 'KYOTO',    color: '#f0c040', lat: 35.0116, lon: 135.7681 },
-  hokkaido: { th: 'ฮอกไกโด',  en: 'HOKKAIDO', color: '#4ab0ff', lat: 43.0642, lon: 141.3469 },
-  fukuoka:  { th: 'ฟุกุโอกะ', en: 'FUKUOKA',  color: '#a078f0', lat: 33.5904, lon: 130.4017 },
-  nara:     { th: 'นารา',     en: 'NARA',     color: '#50c878', lat: 34.6851, lon: 135.8050 },
-  other:    { th: 'อื่นๆ',    en: 'OTHER',    color: '#607080', lat: 36.2048, lon: 138.2529 },
-};
+// HUBS / AREAS / AREA_ALIASES มาจาก areas.js
+const areaOf = cam => AREAS[cam.area] || AREAS.other;
+const hubOf = cam => HUBS[cam.hub] || HUBS.other;
 
 // WMO weather code (Open-Meteo) → { icon: svgId, label }
 const WX = {
@@ -56,7 +50,8 @@ function wxHtml(w) {
 
 let cameras = [];
 let weatherCache = {};
-let currentCity = 'all';
+let currentHub = 'all';   // 'all' | 'fav' | key ของ HUBS
+let currentArea = '';     // '' = ทุกย่านในสนามบินนั้น | key ของ AREAS
 let currentCols = 2;
 let currentSort = 'default';
 let searchQuery = '';
@@ -68,7 +63,8 @@ let favorites = new Set();
 function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-    if (p.city && (p.city === 'all' || p.city === 'fav' || CITIES[p.city])) currentCity = p.city;
+    if (p.hub) setFilter(p.hub, p.area);
+    else if (p.city) setFilter(p.city); // prefs รุ่นก่อนเก็บชื่อเมืองไว้ใน city
     if (Array.isArray(p.favs)) favorites = new Set(p.favs.filter(id => VALID_ID.test(id)));
     if ([2,3,4].includes(p.cols)) currentCols = p.cols;
     if (['default','az','za'].includes(p.sort)) currentSort = p.sort;
@@ -79,7 +75,33 @@ function loadPrefs() {
 }
 
 function savePrefs() {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify({ city: currentCity, cols: currentCols, sort: currentSort, favs: [...favorites] })); } catch(e) {}
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ hub: currentHub, area: currentArea, cols: currentCols, sort: currentSort, favs: [...favorites] })); } catch(e) {}
+}
+
+// รับได้ทั้ง key สนามบิน ('sapporo'), key ย่าน ('niseko') หรือ 'all' / 'fav'
+function setFilter(hub, area) {
+  hub = String(hub || '').toLowerCase();
+  area = String(area || '').toLowerCase();
+  if (AREA_ALIASES[hub]) hub = AREA_ALIASES[hub];
+  if (!HUBS[hub] && AREAS[hub]) { area = hub; hub = AREAS[hub].hub; }
+  if (hub !== 'all' && hub !== 'fav' && !HUBS[hub]) return false;
+  currentHub = hub;
+  currentArea = AREAS[area] && AREAS[area].hub === hub ? area : '';
+  return true;
+}
+
+// ลิงก์ตัวกรอง: #fly=sapporo&area=niseko
+function filterHash() {
+  if (!HUBS[currentHub]) return '';
+  return `#fly=${currentHub}${currentArea ? `&area=${currentArea}` : ''}`;
+}
+function syncFilterHash() {
+  if (lbCam) return; // ระหว่างเปิดกล้อง hash เป็น #cam=
+  history.replaceState(null, '', location.pathname + location.search + filterHash());
+}
+function readFilterHash() {
+  const m = location.hash.match(/^#fly=([\w-]+)(?:&area=([\w-]+))?$/);
+  return m ? setFilter(m[1], m[2]) : false;
 }
 
 // ── Header offset ──
@@ -176,11 +198,13 @@ async function fetchWithTimeout(url, ms = 10000) {
   }
 }
 
-// ── 12. Weather (Open-Meteo ฟรี ไม่ต้อง key) — ทุกเมืองในคำขอเดียว ──
+// ── 12. Weather (Open-Meteo ฟรี ไม่ต้อง key) — ทุกย่านที่มีกล้องในคำขอเดียว ──
 let weatherTimer = null;
 let weatherLoadedAt = 0;
 async function fetchWeather() {
-  const cities = Object.entries(CITIES).filter(([k]) => k !== 'other');
+  const used = new Set(cameras.map(c => c.area));
+  const cities = Object.entries(AREAS).filter(([k]) => k !== 'other' && used.has(k));
+  if (!cities.length) return;
   const lat = cities.map(([, c]) => c.lat).join(',');
   const lon = cities.map(([, c]) => c.lon).join(',');
   try {
@@ -223,8 +247,10 @@ function parseCameras(list) {
     if (c.hidden === true) { hidden++; return; }
     const status = typeof c.status === 'string' ? c.status : '';
     if (DEAD_STATUS.has(status)) { dead++; return; }
-    const city = String(c.city ?? '').trim().toLowerCase();
-    const cam = { id, title: String(c.title ?? '').trim() || 'Live Camera', city: CITIES[city] ? city : 'other', status };
+    let area = String(c.city ?? '').trim().toLowerCase();
+    if (AREA_ALIASES[area]) area = AREA_ALIASES[area];
+    if (!AREAS[area]) area = 'other';
+    const cam = { id, title: String(c.title ?? '').trim() || 'Live Camera', area, hub: AREAS[area].hub, status };
     const lat = Number(c.lat), lon = Number(c.lon);
     if (c.lat != null && c.lon != null && Number.isFinite(lat) && Number.isFinite(lon)) { cam.lat = lat; cam.lon = lon; }
     out.push(cam);
@@ -313,11 +339,14 @@ async function loadFromSheet() {
 // ── 9. Sort + Search filter ──
 function getFilteredCameras() {
   let list = [...cameras];
-  if (currentCity === 'fav') list = list.filter(c => favorites.has(c.id));
-  else if (currentCity !== 'all') list = list.filter(c => c.city === currentCity);
+  if (currentHub === 'fav') list = list.filter(c => favorites.has(c.id));
+  else if (currentHub !== 'all') list = list.filter(c => c.hub === currentHub && (!currentArea || c.area === currentArea));
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
-    list = list.filter(c => c.title.toLowerCase().includes(q) || (CITIES[c.city]?.th || '').includes(q) || (CITIES[c.city]?.en || '').toLowerCase().includes(q));
+    list = list.filter(c => {
+      const a = areaOf(c), h = hubOf(c);
+      return [c.title, a.th, a.en, h.th, h.en].some(s => s.toLowerCase().includes(q));
+    });
   }
   if (currentSort === 'az') list.sort((a,b) => a.title.localeCompare(b.title));
   if (currentSort === 'za') list.sort((a,b) => b.title.localeCompare(a.title));
@@ -367,7 +396,7 @@ function render() {
     return;
   }
 
-  const order = Object.keys(CITIES);
+  const order = Object.keys(AREAS); // เรียงตามสนามบินอยู่แล้วใน areas.js
 
   if (currentSort !== 'default' || searchQuery) {
     // flatten mode — ไม่แบ่งตามเมือง
@@ -377,20 +406,34 @@ function render() {
     filtered.forEach(cam => { grid.appendChild(makeCard(cam)); });
     main.appendChild(grid);
   } else {
-    // grouped by city
+    // แบ่งตามย่าน; หน้า "ทั้งหมด"/"โปรด" มีหัวข้อสนามบินคั่น
     const grouped = {};
     order.forEach(k => grouped[k] = []);
-    filtered.forEach(c => { (grouped[CITIES[c.city] ? c.city : 'other']).push(c); });
+    filtered.forEach(c => { grouped[c.area].push(c); });
+    const showHubHeads = !HUBS[currentHub];
+    let lastHub = null;
     order.forEach(key => {
       const cams = grouped[key];
       if (!cams.length) return;
-      const city = CITIES[key];
+      const area = AREAS[key];
+      const hub = HUBS[area.hub];
+      if (showHubHeads && area.hub !== lastHub) {
+        lastHub = area.hub;
+        const n = filtered.filter(c => c.hub === area.hub).length;
+        const head = document.createElement('h2');
+        head.className = 'hub-heading';
+        head.style.setProperty('--hub', hub.color);
+        head.innerHTML = area.hub === 'other'
+          ? `<span class="hub-name">อื่นๆ</span><span class="hub-count">${n} กล้อง</span>`
+          : `<span class="hub-plane" aria-hidden="true">✈</span><span class="hub-name">บินลง${hub.th}</span><span class="hub-code">${hub.code}</span><span class="hub-count">${n} กล้อง</span>`;
+        main.appendChild(head);
+      }
       const sec = document.createElement('div');
       sec.className = 'city-section';
       sec.dataset.city = key;
       const wx = weatherCache[key];
       const wxBadge = key !== 'other' ? `<div class="city-weather" data-city="${key}" style="opacity:${wx?1:0}">${wx ? wxHtml(wx) : ''}</div>` : '';
-      sec.innerHTML = `<div class="city-header"><div class="city-bar" style="background:${city.color}"></div><div class="city-name-block"><span class="city-th">${city.th}</span><span class="city-en">${city.en}</span></div><span class="city-count">${cams.length} CAM</span><div class="city-spacer"></div>${wxBadge}</div><div class="city-divider"></div>`;
+      sec.innerHTML = `<div class="city-header"><div class="city-bar" style="background:${hub.color}"></div><div class="city-name-block"><span class="city-th">${area.th}</span><span class="city-en">${area.en}</span></div><span class="city-count">${cams.length} CAM</span><div class="city-spacer"></div>${wxBadge}</div><div class="city-divider"></div>`;
       const grid = document.createElement('div');
       grid.className = 'cam-grid';
       grid.style.gridTemplateColumns = `repeat(${currentCols}, 1fr)`;
@@ -484,37 +527,37 @@ async function renderMap() {
 
   // กล้องที่มี lat/lon ใน Sheet → หมุดตำแหน่งจริง
   filtered.filter(c => c.lat != null).forEach(cam => {
-    const city = CITIES[cam.city] || CITIES.other;
-    L.marker([cam.lat, cam.lon], { icon: dotIcon(city.color, 12), title: cam.title }).addTo(leafletMap)
-      .bindPopup(`<strong>${esc(cam.title)}</strong>${city.th}${camButton(cam, 'ดูกล้อง')}`);
+    const color = hubOf(cam).color;
+    L.marker([cam.lat, cam.lon], { icon: dotIcon(color, 12), title: cam.title }).addTo(leafletMap)
+      .bindPopup(`<strong>${esc(cam.title)}</strong>${areaOf(cam).th}${camButton(cam, 'ดูกล้อง')}`);
     points.push([cam.lat, cam.lon]);
   });
 
-  // กล้องที่ไม่มีพิกัด → หมุดกลางเมือง หนึ่งหมุดต่อเมือง
+  // กล้องที่ไม่มีพิกัด → หมุดกลางย่าน หนึ่งหมุดต่อย่าน
   const grouped = {};
-  Object.keys(CITIES).forEach(k => grouped[k] = []);
-  filtered.forEach(c => (grouped[c.city] || grouped.other).push(c));
-  Object.entries(CITIES).forEach(([key, city]) => {
+  Object.keys(AREAS).forEach(k => grouped[k] = []);
+  filtered.forEach(c => grouped[c.area].push(c));
+  Object.entries(AREAS).forEach(([key, area]) => {
     const cams = grouped[key].filter(c => c.lat == null);
     if (!cams.length) return;
-    L.marker([city.lat, city.lon], { icon: dotIcon(city.color, key === 'other' ? 10 : 14), title: `${city.th} · ${cams.length} กล้อง` }).addTo(leafletMap)
-      .bindPopup(`<strong>${city.th} · ${cams.length} กล้อง</strong>${cams.map(c => camButton(c)).join('')}`);
-    points.push([city.lat, city.lon]);
+    L.marker([area.lat, area.lon], { icon: dotIcon(HUBS[area.hub].color, key === 'other' ? 10 : 14), title: `${area.th} · ${cams.length} กล้อง` }).addTo(leafletMap)
+      .bindPopup(`<strong>${area.th} · ${cams.length} กล้อง</strong>${cams.map(c => camButton(c)).join('')}`);
+    points.push([area.lat, area.lon]);
   });
 
   if (points.length > 1) leafletMap.fitBounds(points, { padding: [40, 40], maxZoom: 13 });
-  else leafletMap.setView(points[0] || [CITIES.other.lat, CITIES.other.lon], points.length ? 12 : 5);
+  else leafletMap.setView(points[0] || [AREAS.other.lat, AREAS.other.lon], points.length ? 12 : 5);
 
   // รายการด้านล่างแผนที่
   const list = document.getElementById('map-list');
   list.innerHTML = '';
-  Object.entries(CITIES).forEach(([key, city]) => {
+  Object.entries(AREAS).forEach(([key, area]) => {
     const cams = grouped[key];
     if (!cams.length) return;
     cams.forEach(cam => {
       const item = document.createElement('div');
       item.className = 'map-item';
-      item.innerHTML = `<div><span class="map-item-city" style="background:${city.color}"></span><span class="map-item-title">${esc(cam.title)}</span></div><div class="map-item-loc">${city.th}</div>`;
+      item.innerHTML = `<div><span class="map-item-city" style="background:${HUBS[area.hub].color}"></span><span class="map-item-title">${esc(cam.title)}</span></div><div class="map-item-loc">${area.th}</div>`;
       item.addEventListener('click', () => openLB(cam));
       list.appendChild(item);
     });
@@ -522,47 +565,75 @@ async function renderMap() {
 }
 
 // ── Filter bar ──
+function applyFilterChange() {
+  savePrefs();
+  buildFilters();
+  syncFilterHash();
+  renderView();
+}
 document.getElementById('filter-bar').addEventListener('click', e => {
   const b = e.target.closest('.city-pill');
   if (!b) return;
-  currentCity = b.dataset.city;
-  savePrefs();
-  buildFilters();
-  renderView();
+  setFilter(b.dataset.city);
+  applyFilterChange();
 });
+document.getElementById('area-bar').addEventListener('click', e => {
+  const b = e.target.closest('.city-pill');
+  if (!b) return;
+  currentArea = b.dataset.area;
+  applyFilterChange();
+});
+
+function makePill(attrs, label, pip, count, isActive, activeColor) {
+  const b = document.createElement('button');
+  b.className = 'city-pill' + (isActive ? ' active' : '');
+  b.setAttribute('aria-pressed', String(isActive));
+  Object.assign(b.dataset, attrs);
+  if (isActive && activeColor) { b.style.borderColor = activeColor; b.style.color = activeColor; b.style.background = `${activeColor}14`; }
+  b.innerHTML = `${pip ? `<span class="pip" style="background:${pip}"></span>` : ''}${label}<span style="color:var(--muted);font-size:10px;margin-left:3px">${count}</span>`;
+  return b;
+}
 
 function buildFilters() {
   const bar = document.getElementById('filter-bar');
-  // เก็บ search/sort/count ไว้
+  // เก็บ search/sort/count ไว้ ลบแค่ปุ่มก่อน spacer
   const spacer = bar.querySelector('.ctrl-spacer');
-  // ลบแค่ city pills (ก่อน spacer)
   while (bar.firstChild && bar.firstChild !== spacer) bar.removeChild(bar.firstChild);
 
-  const mk = (city, label, pip, count, activeColor) => {
-    const b = document.createElement('button');
-    const isActive = currentCity === city;
-    b.className = 'city-pill' + (isActive ? ' active' : '');
-    b.setAttribute('aria-pressed', String(isActive));
-    b.dataset.city = city;
-    if (isActive && activeColor) { b.style.borderColor = activeColor; b.style.color = activeColor; b.style.background = `${activeColor}14`; }
-    b.innerHTML = `<span class="pip" style="background:${pip}"></span>${label}<span style="color:var(--muted);font-size:10px;margin-left:3px">${count}</span>`;
-    return b;
-  };
-
-  // เมืองที่บันทึกไว้ไม่มีกล้องแล้ว (หรือไม่มีกล้องโปรดเหลือ) → กลับไปหน้าทั้งหมด
+  // ตัวกรองที่บันทึกไว้ไม่มีกล้องแล้ว (หรือไม่มีกล้องโปรดเหลือ) → กลับไปหน้าทั้งหมด
   const favCount = cameras.filter(c => favorites.has(c.id)).length;
-  if (currentCity === 'fav' ? !favCount : currentCity !== 'all' && !cameras.some(c => c.city === currentCity)) currentCity = 'all';
+  if (currentHub === 'fav' ? !favCount : currentHub !== 'all' && !cameras.some(c => c.hub === currentHub)) { currentHub = 'all'; currentArea = ''; }
+  if (currentArea && !cameras.some(c => c.area === currentArea)) currentArea = '';
 
   const pills = [];
-  pills.push(mk('all', 'ทั้งหมด', '#fff', cameras.length, null));
-  if (favCount) pills.push(mk('fav', '★ โปรด', '#f0c040', favCount, '#f0c040'));
-  Object.entries(CITIES).forEach(([k,v]) => {
-    const n = cameras.filter(c => c.city === k).length;
+  pills.push(makePill({ city: 'all' }, 'ทั้งหมด', '#fff', cameras.length, currentHub === 'all', null));
+  if (favCount) pills.push(makePill({ city: 'fav' }, '★ โปรด', '#f0c040', favCount, currentHub === 'fav', '#f0c040'));
+  const label = document.createElement('span');
+  label.className = 'ctrl-label';
+  label.textContent = '✈ บินลง';
+  pills.push(label);
+  Object.entries(HUBS).forEach(([k, h]) => {
+    const n = cameras.filter(c => c.hub === k).length;
     if (!n) return;
-    pills.push(mk(k, v.th, v.color, n, v.color));
+    const p = makePill({ city: k }, h.th, h.color, n, currentHub === k, h.color);
+    if (h.code) p.title = `บินลง${h.th} (${h.code})`;
+    pills.push(p);
   });
-
   pills.reverse().forEach(p => bar.insertBefore(p, bar.firstChild));
+
+  // แถวย่าน — แสดงเมื่อเลือกสนามบินที่มีกล้องมากกว่าหนึ่งย่าน
+  const sub = document.getElementById('area-bar');
+  sub.innerHTML = '';
+  const hub = HUBS[currentHub];
+  const areas = hub ? Object.entries(AREAS).filter(([k, a]) => a.hub === currentHub)
+    .map(([k, a]) => [k, a, cameras.filter(c => c.area === k).length]).filter(([, , n]) => n) : [];
+  sub.hidden = areas.length < 2;
+  if (!sub.hidden) {
+    sub.setAttribute('aria-label', `ย่านรอบ${hub.th}`);
+    sub.appendChild(makePill({ area: '' }, `ทั้งหมดรอบ${hub.th}`, null, cameras.filter(c => c.hub === currentHub).length, !currentArea, hub.color));
+    areas.forEach(([k, a, n]) => sub.appendChild(makePill({ area: k }, a.th, null, n, currentArea === k, hub.color)));
+  }
+  updateHeaderOffset();
 }
 
 // ── Columns ──
@@ -628,7 +699,7 @@ document.getElementById('mob-sort').addEventListener('change', e => {
 let lbCam = null;
 function openLB(cam) {
   lbCam = cam;
-  document.getElementById('lb-title').textContent = `${cam.title.toUpperCase()} · ${(CITIES[cam.city]||CITIES.other).en}`;
+  document.getElementById('lb-title').textContent = `${cam.title.toUpperCase()} · ${areaOf(cam).en}`;
   document.getElementById('lb-iframe').src = src(cam.id);
   if (!document.getElementById('lightbox').classList.contains('open')) lbReturnFocus = document.activeElement;
   document.getElementById('lightbox').classList.add('open');
@@ -639,7 +710,7 @@ function closeLB() {
   lbCam = null;
   document.getElementById('lightbox').classList.remove('open');
   document.getElementById('lb-iframe').src = '';
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  history.replaceState(null, '', location.pathname + location.search + filterHash());
   if (lbReturnFocus && document.contains(lbReturnFocus)) lbReturnFocus.focus();
   lbReturnFocus = null;
 }
@@ -648,6 +719,7 @@ function closeLB() {
 let deepLinkDone = false;
 function handleDeepLink(final) {
   if (deepLinkDone) return;
+  if (location.hash.startsWith('#fly=')) { deepLinkDone = true; return; } // ลิงก์ตัวกรอง อ่านไปแล้วตอนเริ่ม
   const m = location.hash.match(/^#cam=([\w-]{11})$/);
   if (!m) { deepLinkDone = true; return; }
   const cam = cameras.find(c => c.id === m[1]);
@@ -658,7 +730,10 @@ function handleDeepLink(final) {
     showToast('ไม่พบกล้องจากลิงก์ — อาจถูกซ่อนหรือออฟไลน์แล้ว');
   }
 }
-window.addEventListener('hashchange', () => { deepLinkDone = false; handleDeepLink(true); });
+window.addEventListener('hashchange', () => {
+  if (readFilterHash()) { if (cameras.length) { savePrefs(); buildFilters(); renderView(); } return; }
+  deepLinkDone = false; handleDeepLink(true);
+});
 
 document.getElementById('lb-share').addEventListener('click', async () => {
   if (!lbCam) return;
@@ -687,7 +762,7 @@ function toggleFavorite(cam, btn) {
   const on = !favorites.has(cam.id);
   if (on) favorites.add(cam.id); else favorites.delete(cam.id);
   setFavButton(btn, on);
-  const inFavView = currentCity === 'fav';
+  const inFavView = currentHub === 'fav';
   buildFilters(); // อาจพากลับไปหน้าทั้งหมดถ้าไม่เหลือกล้องโปรด
   savePrefs();
   if (inFavView) renderView();
@@ -719,6 +794,7 @@ function showToast(msg) {
 
 // ── Init ──
 loadPrefs();
+readFilterHash(); // ลิงก์ #fly= ชนะค่าที่บันทึกไว้
 document.querySelectorAll('.col-btn').forEach(b => { b.classList.toggle('active', parseInt(b.dataset.cols) === currentCols); b.setAttribute('aria-pressed', String(parseInt(b.dataset.cols) === currentCols)); });
 loadFromSheet();
 

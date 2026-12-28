@@ -316,6 +316,84 @@ await t('markup in Sheet titles and in the search box is shown as text', async (
   await ctx.close();
 });
 
+console.log('— fly-to filters');
+const TRIP = { cameras: [
+  { id: '3Q5wZeTuttw', title: 'Shibuya', city: 'tokyo' },
+  { id: 'bzn2QWfOLFY', title: 'Kawaguchiko', city: 'fuji' },
+  { id: 'Y1XxYLwpJy4', title: 'Lake Ashi', city: 'hakone_izu' },
+  { id: 'DjdUEyjx8GM', title: 'Hirafu', city: 'niseko' },
+  { id: 'gFRtAAmiFbE', title: 'Susukino', city: 'hokkaido' }, // old value → sapporo
+  { id: 'Zhmmh7l6KEw', title: 'Somewhere', city: 'atlantis' },  // unknown → other
+] };
+
+await t('airport row groups areas; picking one shows its areas, then narrows to one area', async () => {
+  const { ctx, p } = await open(TRIP);
+  const hubs = await p.locator('#filter-bar .city-pill').evaluateAll(bs => bs.map(b => b.dataset.city + ':' + b.textContent.replace(/\s+/g, '')));
+  assert.deepEqual(hubs, ['all:ทั้งหมด6', 'tokyo:โตเกียว3', 'sapporo:ซัปโปโร2', 'other:อื่นๆ1']);
+  assert.equal(await p.locator('#area-bar').isHidden(), true, 'no area row on "all"');
+  assert.deepEqual(await p.locator('.hub-heading .hub-name').allTextContents(), ['บินลงโตเกียว', 'บินลงซัปโปโร', 'อื่นๆ']);
+  await p.click('.city-pill[data-city="tokyo"]');
+  assert.equal(await p.locator('.cam-card').count(), 3);
+  assert.equal(await p.locator('.hub-heading').count(), 0, 'no airport headings inside one airport');
+  assert.deepEqual(await p.locator('#area-bar .city-pill').evaluateAll(bs => bs.map(b => b.dataset.area)), ['', 'tokyo', 'fuji', 'hakone_izu']);
+  assert.deepEqual(await p.locator('.city-th').allTextContents(), ['ใจกลางโตเกียว', 'ฟูจิ', 'ฮาโกเนะ · อิซุ']);
+  await p.click('#area-bar .city-pill[data-area="fuji"]');
+  assert.deepEqual(await p.locator('.cam-label').allTextContents(), ['Kawaguchiko']);
+  assert.equal(new globalThis.URL(p.url()).hash, '#fly=tokyo&area=fuji');
+  await p.click('#area-bar .city-pill[data-area=""]');
+  assert.equal(await p.locator('.cam-card').count(), 3);
+  assert.equal(new globalThis.URL(p.url()).hash, '#fly=tokyo');
+  await p.click('.city-pill[data-city="sapporo"]');
+  assert.equal(await p.locator('.cam-card').count(), 2, 'old "hokkaido" value lands under Sapporo');
+  await runAxe(p, 'area row');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+await t('a #fly= link opens on that airport and area, and wins over saved prefs', async () => {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => localStorage.setItem('japan_live_prefs', JSON.stringify({ hub: 'sapporo' })));
+  await ctx.route(/script\.google\.com/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(TRIP) }));
+  const p = await ctx.newPage();
+  await p.goto(BASE + '#fly=tokyo&area=hakone_izu'); await p.waitForSelector('.cam-card');
+  assert.deepEqual(await p.locator('.cam-label').allTextContents(), ['Lake Ashi']);
+  assert.equal(await p.locator('#area-bar .city-pill.active').getAttribute('data-area'), 'hakone_izu');
+  // opening and closing a camera puts the filter link back
+  await p.locator('.cam-card').first().click();
+  assert.match(p.url(), /#cam=Y1XxYLwpJy4$/);
+  await p.keyboard.press('Escape');
+  assert.equal(new globalThis.URL(p.url()).hash, '#fly=tokyo&area=hakone_izu');
+  await ctx.close();
+});
+
+await t('prefs saved by the old version (city: "kyoto") open on Osaka → Kyoto', async () => {
+  const { ctx, p } = await open(SAMPLE, { city: 'kyoto' });
+  assert.equal(await p.locator('.city-pill[data-city="osaka"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await p.locator('#area-bar .city-pill.active').getAttribute('data-area'), 'kyoto');
+  assert.deepEqual(await p.locator('.cam-label').allTextContents(), ['Higashi Honganji']);
+  await ctx.close();
+});
+
+await t('search matches area and airport names', async () => {
+  const { ctx, p } = await open(TRIP);
+  await p.fill('#search-input', 'ฟูจิ');
+  await p.waitForFunction(() => document.querySelectorAll('.cam-card').length === 1);
+  await p.fill('#search-input', 'sapporo');
+  await p.waitForFunction(() => document.querySelectorAll('.cam-card').length === 2);
+  await ctx.close();
+});
+
+await t('every area in areas.js points at a real airport and has weather coordinates', async () => {
+  const { AREAS, HUBS, AREA_ALIASES } = new Function(fs.readFileSync(path.join(ROOT, 'areas.js'), 'utf8') + '; return { AREAS, HUBS, AREA_ALIASES };')();
+  for (const [k, a] of Object.entries(AREAS)) {
+    assert.ok(HUBS[a.hub], `${k} → ${a.hub}`);
+    assert.ok(/^[a-z0-9_-]+$/.test(k), k);
+    assert.ok(a.lat > 24 && a.lat < 46 && a.lon > 122 && a.lon < 146, `${k} inside Japan`);
+    assert.ok(a.th && a.en, k);
+  }
+  for (const [k, v] of Object.entries(AREA_ALIASES)) assert.ok(AREAS[v] && !AREAS[k], k);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await b.close();
 server.close();

@@ -123,21 +123,22 @@
       <button class="hbtn hbtn-accent" id="btn-refresh" title="โหลดรายการกล้องใหม่" aria-label="โหลดรายการกล้องใหม่"><svg class="ico"><use href="#ico-refresh"/></svg></button>
     </div>
   </div>
-  <div class="header-controls" id="filter-bar" role="toolbar" aria-label="กรองตามเมือง">
+  <div class="header-controls" id="filter-bar" role="toolbar" aria-label="บินลงที่ไหน">
     <div class="ctrl-spacer"></div>
     <input type="search" id="search-input" placeholder="ค้นหากล้อง..." aria-label="ค้นหากล้อง">
     <div class="ctrl-sep"></div>
     <select id="sort-select" aria-label="เรียงลำดับ">
-      <option value="default">ตามเมือง</option>
+      <option value="default">ตามพื้นที่</option>
       <option value="az">A → Z</option>
       <option value="za">Z → A</option>
     </select>
     <span id="search-count"></span>
   </div>
+  <div class="header-controls sub-bar" id="area-bar" role="toolbar" hidden></div>
   <div id="mobile-search-bar">
     <input type="search" id="mob-search" placeholder="ค้นหากล้อง..." aria-label="ค้นหากล้อง">
     <select id="mob-sort" aria-label="เรียงลำดับ">
-      <option value="default">ตามเมือง</option>
+      <option value="default">ตามพื้นที่</option>
       <option value="az">A → Z</option>
       <option value="za">Z → A</option>
     </select>
@@ -167,6 +168,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="areas.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

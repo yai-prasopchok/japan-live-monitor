@@ -107,6 +107,18 @@ body { background: var(--bg); color: var(--text); font-family: 'Sarabun', sans-s
 .city-pill:hover .pip, .city-pill.active .pip { opacity: 1; }
 .city-pill.active { color: var(--text); background: var(--surface2); }
 
+.ctrl-label { flex-shrink: 0; padding: 0 10px 0 14px; font-size: 11px; color: var(--muted); letter-spacing: 0.04em; white-space: nowrap; border-right: 1px solid var(--border); height: 40px; display: flex; align-items: center; }
+.sub-bar { height: 34px; border-top: 1px solid var(--border); background: var(--surface2); }
+.sub-bar[hidden] { display: none; }
+.sub-bar .city-pill { height: 34px; font-size: 11.5px; }
+
+/* หัวข้อสนามบินในหน้า "ทั้งหมด" */
+.hub-heading { display: flex; align-items: baseline; gap: 10px; margin: 28px 24px 0; padding: 0 0 8px; border-bottom: 2px solid var(--hub); font-weight: 400; }
+.hub-plane { color: var(--hub); font-size: 18px; }
+.hub-name { font-size: 18px; color: var(--text); }
+.hub-code { font-family: 'Bebas Neue', sans-serif; font-size: 16px; letter-spacing: 0.12em; color: var(--muted2); }
+.hub-count { margin-left: auto; font-size: 11px; color: var(--muted); }
+
 .ctrl-sep { width: 1px; height: 40px; background: var(--border); flex-shrink: 0; }
 .ctrl-spacer { flex: 1; min-width: 12px; }
 
@@ -282,6 +294,9 @@ body { background: var(--bg); color: var(--text); font-family: 'Sarabun', sans-s
   .header-controls { padding: 0; height: 38px; }
   .ctrl-spacer, .ctrl-sep, #search-input, #sort-select, #search-count { display: none; }
   .city-pill { padding: 0 12px; font-size: 11px; height: 38px; }
+  .ctrl-label { height: 38px; padding: 0 8px 0 12px; }
+  .sub-bar, .sub-bar .city-pill { height: 34px; }
+  .hub-heading { margin: 22px 14px 0; }
 
   /* แถว search แยกต่างหาก */
   #mobile-search-bar { display: flex; }
