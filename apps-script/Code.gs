@@ -25,7 +25,7 @@
 // เพิ่มย่านใหม่: เพิ่มใน areas.js ของหน้าเว็บ (และเพิ่มที่นี่ถ้าอยากให้มีใน dropdown)
 var AREAS = [
   'tokyo', 'fuji', 'hakone_izu', 'kamakura', 'nikko', 'gunma', 'nagano', 'niigata', 'tokyo_more',
-  'osaka', 'kyoto', 'nara', 'kobe', 'wakayama', 'chugoku', 'osaka_more', 'takayama', 'kanazawa',
+  'osaka', 'kyoto', 'nara', 'kobe', 'wakayama', 'chugoku', 'osaka_more', 'nagoya', 'takayama', 'kanazawa',
   'alps', 'gifu_ski', 'nagoya_more', 'sapporo', 'niseko', 'hakodate', 'tokachi', 'hokkaido_more', 'fukuoka', 'kyushu',
   'kagoshima', 'naha', 'okinawa_central', 'okinawa_north', 'okinawa_islands', 'sendai', 'fukushima', 'other',
 ];

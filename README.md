@@ -120,7 +120,7 @@ push ขึ้น GitHub แล้วเปิด GitHub Pages ของ repo �
 |---|---|
 | โตเกียว (NRT · HND) | `tokyo` `fuji` `hakone_izu` `kamakura` `nikko` `gunma` `nagano` `niigata` `tokyo_more` |
 | โอซาก้า (KIX) | `osaka` `kyoto` `nara` `kobe` `wakayama` `chugoku` `osaka_more` |
-| นาโกย่า (NGO) | `takayama` `kanazawa` `alps` `gifu_ski` `nagoya_more` |
+| นาโกย่า (NGO) | `nagoya` `takayama` `kanazawa` `alps` `gifu_ski` `nagoya_more` |
 | ซัปโปโร (CTS) | `sapporo` `niseko` `hakodate` `tokachi` `hokkaido_more` |
 | ฟุกุโอกะ (FUK) | `fukuoka` `kyushu` `kagoshima` |
 | โอกินาว่า (OKA) | `naha` `okinawa_central` `okinawa_north` `okinawa_islands` |

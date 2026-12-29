@@ -33,6 +33,7 @@ const AREAS = {
   chugoku:         { hub: 'osaka',   th: 'ฮิโรชิมะ · ชูโกกุ · ชิโกกุ', en: 'HIROSHIMA · CHUGOKU', lat: 34.3853, lon: 132.4553 },
   osaka_more:      { hub: 'osaka',   th: 'อื่นๆ รอบโอซาก้า',          en: 'AROUND OSAKA',        lat: 35.4100, lon: 134.5100 },
   // ✈ นาโกย่า
+  nagoya:          { hub: 'nagoya',  th: 'นาโกย่า',                   en: 'NAGOYA',              lat: 35.1709, lon: 136.8815 },
   takayama:        { hub: 'nagoya',  th: 'ทาคายามะ · ฮิดะ',           en: 'TAKAYAMA · HIDA',     lat: 36.1461, lon: 137.2522 },
   kanazawa:        { hub: 'nagoya',  th: 'คานาซาวะ · โนโตะ · โฮคุริกุ', en: 'KANAZAWA · HOKURIKU', lat: 36.5613, lon: 136.6562 },
   alps:            { hub: 'nagoya',  th: 'ทาเตยามะ · คามิโคจิ · มัตสึโมโตะ', en: 'JAPAN ALPS',    lat: 36.5800, lon: 137.3800 },
